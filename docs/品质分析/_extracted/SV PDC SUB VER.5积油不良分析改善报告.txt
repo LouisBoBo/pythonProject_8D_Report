@@ -1,0 +1,62 @@
+# SV PDC SUB VER.5积油不良分析改善报告.xls
+
+纠正预防措施报告-8D
+Corrective & Preventive Action Report-8D
+料号
+P/N | SV PDC SUB VER.5 | 客户代码
+Customer code | a68 | 反馈时间
+Feedback Time | 46090.0
+联系人
+Contact Person | 产品类别
+Product Category | 量产      样品
+  Production   Sample | 接受人
+Recipient | 颉亚刚
+1.小组成员
+Team Members | 刘贤玉（工艺工程师）、何少华（生产经理）、蔡志华（品质主管））、于湘泽（品质经理）、罗玉华（FQC主管）、万雄风（客服工程师）、颉亚刚（防焊主管）。
+2.问题描述
+Problem Description | 2026年1月9日投诉SV PDC SUB VER.5 积油不良，不良周期：25-08-24-1
+3.临时措施
+ Interim Measures | 场所Location | 受影响数量Affected Quantity | 处置方式  Disposal Methods
+客户处Customer | 确认中 | 沟通处理
+成品仓Finished 
+    Goods Warehouse | 2050PCS | 新周期
+在制品In Production | 文字：5184PCS测试5176PCS
+FQC16401PCS | FQC重点积油不良
+运输中In Transport | 无 | 无
+4.原因调查分析（含产生原因及流出原因）
+Analysis of inverstigation(including outflow causes) | 原因分析：
+1.从客户反馈不良图片上分析：VAI孔单边积油，切片测量两面油墨厚度不一致，异常面油墨厚度103-118um且油墨是一次完成，正常面油墨厚度在26-29um。
+2.经查MI工作指示此料号为防焊丝印一次油完成丝印，切片体现也是一次油完成。对防焊生产流程分析如右图：只有防焊印刷为油墨生产。
+3.对防焊丝印进行排查确认：油墨添加不当导致漏油，网版底部积油，丝印时线印机未开移位，导致丝印过程中孔口位置积油。
+流出原因：
+1:因积油不良在孔边未在焊盘及孔环边上IPQA/FQC/FQA对标准不熟悉，认为该不良无影响，导致误判。
+责任人：罗玉华
+Responsible | 日期：2026.1.11
+Due date：
+5.纠正措施 | 如何避免类似情况今后的再次发生How will this issue be avoided in the future?
+1.立即对防焊丝印设备工作状态进行确认位移是否正常开启
+2.打印“位移保持常开”标示贴在开关处，警示员工
+6.预防措施
+Prevention | 1.对防焊丝印人员培训宣导生产前点检确保设备工作状态，把该项目加入点检表。
+
+
+
+
+
+
+
+2.在设备开关处张贴警示标签“位移保持常开”，随时提醒丝印人员，已经完成。
+
+
+
+
+
+
+3.把积油检验标准加入成品检验规范中由FQC主管针对积油不良对检验员进行培训。
+责任人：颉亚刚、罗玉华                      审核：于湘泽             日期：2026-1-11
+7.文件化
+Documentation | 新增MI  FQC 内部客检栏客户投诉信息问题点及投诉日期。
+8.问题关闭
+Issues Closed | 问题未改善                                          没问题                                    签名/日期：于湘泽 2026-1-11
+     Pending issues                                  No issues                                Signature/Date ：
+ZL-OP-17-02 A

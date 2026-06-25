@@ -1,0 +1,103 @@
+# M59-665A-MC补油不良改善报告.xlsx
+
+8D 改 善 报 告
+8D  Corrective Action Report
+客户名称
+customer  name | C31 | 产品型号(Part No) | M59-665A-MC | 交货日期
+(Delivery Date） | 2025-09-25 00:00:00
+交货数量(Del. QTY） | 14596PCS | 不良数量(Ng. QTY） | 2PCS | 投诉日期
+Complaint Date | 2026-02-05 00:00:00
+D1：小组成员（Team Members）
+成员Member | 职能Function | 成员Member | 职能Function | 成员Member | 职能Function
+何少华
+He Shaohua | 生产经理
+Product Manager | 于湘泽
+Yu Xiangze | 品质经理
+Quality Manager | 陈名吉
+Chen Mingji | 客服主管
+Customer Service Supervisor
+颉亚刚
+Xie Yagang | 防焊主管
+Solder Mask Supervisor | 蔡志华
+Cai Zhihua | 品质主管
+Quality Supervisor | 罗玉华
+Luo Yuhua | FQC主管
+FQC Supervisor
+D2:问题描述   （Problem escription） | 客户生产时发现 M59-665A-MC厂内料号：C31P04I08514A0）补油不良，不良周期：2543，不良数量：2PCSPCS.
+During customer production, it was found that material M59-665A-MC (internal plant code: C31P04I08514A0) exhibited oil-filling defects.Defect period/batch: 2543  Defect quantity: 2 PCS
+图示（graphical representation） | 1.不良品图示。The defective picture
+D3:临时措施(Instant Actions) | 执行部门 Implement Dept | 执行日期Implement Date | 效果确认(effect confirmation)
+过程产品（WIP on process） | 无 
+N/A | 品质
+Quality | 2026-02-05 00:00:00 | 完成
+completed
+成品库存（Finished Parts in Stock） | 无 
+N/A | 李勇
+Li Yong | 2026-02-05 00:00:00 | 完成
+completed
+客户处产品（Product in customer） | 无 
+N/A | 陈名吉
+Chen Mingji | 2026-02-05 00:00:00 | 完成
+completed
+其他（Other） | 在途无板
+N/A | 陈名吉
+Chen Mingji | 2026-02-05 00:00:00 | 完成
+completed
+D4:根本原因分析(Analyze the root cause)
+产生原因(produced Cause)
+1：从客户反馈不良图片来看：不良位置为补油不良
+Judging from the defective images provided by the customer, the defect location is related to inadequate oil filling.
+
+
+
+
+
+
+
+2：调查FQC维修现场：少数返修补油产品，油墨没预烤干返粘相邻产品。
+Investigation at the FQC rework site: A small number of reworked oil-filled products experienced ink re-adhesion to adjacent products due to insufficient pre-baking drying.
+3：通过对补油不良对AVI机检验进行复现，补油不良板AVI机可以侦测出来。
+Through the replication of oil-filling defects on the AVI machine during inspection, it was confirmed that the AVI machine is capable of detecting boards with oil-filling defects.
+流出原因（outflow of cause)
+FQC检验员确认：返修产品是AVI机检验过的产品，修补产品重点检验返修点，没全检整板，导致不良流
+D5:纠正措施(orrective Action) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认
+(effect confirmation)
+1：将客户要求纳入客户宝典中，由FQC主管组织内部人员进行新客户要求培训。
+2：改善返修产品检验方式：由单点检验改善为整板检验。
+3：改善对策纳入返修品工作指示，预防不良发生。 
+4：FQA根据作业指示、改善对策稽核现场作业，全厂通报违规作业项，绩效考核责任人。
+1：Incorporate customer requirements into the Customer Manual, and have the FQC supervisor organize internal personnel for training on new customer requirements.
+
+2：Improve the inspection method for reworked products: Change from single-point inspection to full-board inspection.
+
+3：Incorporate the improvement measures into the rework operation instructions to prevent defects from occurring.
+
+4：FQA audits on-site operations based on the operation instructions and improvement measures, notifies the entire factory of any non-compliant operations, and holds responsible personnel accountable through performance evaluations. | FQC | 2026-02-06 00:00:00 | 有效
+effective
+D6:预防措施:(Prevention Actions) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认
+(effect confirmation)
+1) 改善FQC补油机预烤参数：改善好烤时间。
+ ■ 改善前：预烤时间8秒。
+ ■ 改善后：预烤时间10秒
+Optimizing Pre-baking Parameters for the FQC Oil Topping Machine: Improving the Baking Time.
+■ Before optimization: Pre-baking time is 8 seconds.
+■ After optimization: Pre-baking time is 10 seconds.
+
+
+
+
+
+
+2）改善返修产品放板方式：由产品叠放改善为单pcs产品平放千层架。
+Improving the Board Placement Method for Reworked Products: Changing from stacking products to placing single pieces flat on multi-tier racks. | 工程
+Engineer | 2026-02-06 00:00:00 | 有效
+effective
+D7:水平展开及标准化（Similar disposal and standardization) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认
+(effect confirmation)
+FQC水平展开检验18952、16384、19026等料号,未发现有补油不良问题。
+FQC conducted horizontal inspection on material numbers such as 18952, 16384, and 19026, and no oil-filling defects were found. | FQC | 2026-02-06 00:00:00 | 有效
+effective
+D8.验证完成(Verify and Congratulation)
+关闭日期 (Close Date)
+验证人(verifier)
+制作(Prepared By) | 陈名吉 | 审核(Checked By) | 李勇 | 批准(Approved By) | 于湘泽

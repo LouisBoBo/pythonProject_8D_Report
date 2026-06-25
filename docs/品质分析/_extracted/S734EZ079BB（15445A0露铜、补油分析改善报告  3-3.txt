@@ -1,0 +1,23 @@
+# S734EZ079BB（15445A0露铜、补油分析改善报告  3-3.pptx
+
+S734EZ079BB （ 15445A0 ）锣型分析 改善报告 核准 审核 制作 制作 日期 李勇 陈名吉 万雄风 2026-03-03
+APCB 10 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2 .1.3 调查 曝光 现场分析：   作业 员反馈，曝光机台上有异物没及时清洁（清洁频率 60Pnl/ 次）， 导致油墨被异物遮挡没 曝光，显影时油墨被冲洗掉露 铜（因异物微小，照片识别不出，没附照片）。  2.1.4. 露 铜分析总结：曝光台面异物导致油墨没曝光（没发生 光聚合反应 ），与显影焊盘一样显影出铜面露铜。 。
+APCB 11 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2.2). 积油原因分析 ：  2.2.1 不良现象分析：积油明显高出板面，积油下面有明显擦花露铜印迹，积油与 FQC 维修露铜补油相同（见下图）。
+APCB 12 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2.2). 积油原因分析 ：  2.2.2 FQC 现场确认：作业员确认积油是露铜维修补的油。  补 油背景 ：防焊轻微 点状露铜， FQC 手工补油 维修；作业员工作不熟练补 油 量 多、 不均匀， 导致 油墨 堆积 —— 积油。  2.2.4 积油分析总结： FQC 维修补油技能低，补油量大导致。
+APCB 13 D4.确认异常真因(Define the Root Cause) 4.2流出原因 (The root cause of outflow): 1 、露铜流出原因：   FQC:AVI 机检切屏设定 0.5 秒过快，导致漏检。 2 、积油流出原因：  修理产品人工目视检验漏检流出。
+APCB 14 D4.确认异常真因(Define the Root Cause) 分析总结： 1 、 露铜 根源：防焊 曝光台面异物导致。  2 、积油根源： FQC 维修员补 油技能低，补油量大 导致 . 
+APCB 15 D5.选择永久性对策(Choose and Verify Permanent Corrective Actions) 5.1 选择发生原因之永久性对策 (Choose permanent corrective actions for the root cause of occur): Owner: 颉亚钢 Date :2026-03-03 1 、露铜改善改善： 提高曝光台面清洁频率，由 60Pnl 改善 50Pnl/ 次（请见下面 sop 文件），确保曝光台面洁净无异物。 改善前 改善后
+APCB 16 D5.选择永久性对策(Choose and Verify Permanent Corrective Actions) 5.1 选择发生原因之永久性对策 (Choose permanent corrective actions for the root cause of occur): Owner: 罗玉华 Date :2026-03-03 2 、积油改善改善： 培训 作业员：  2.1 文件培训作业员：  取 SOP 文件和现场操作培训作业员（图 1 ），提高工作技能  ，预防产生不良。  2.2 制作客诉信息告知单培训检验员：使其知晓工作漏失，后续工作中查缺补漏，预防流出不良。 图 1 图 2
+APCB 17 D5.选择永久性对策(Choose and Verify Permanent Corrective Actions) 5.2选择流出原因之永久性对策(Choose permanent corrective actions for the root cause of outflow): 1 、改善 AVI 检板参数：切屏速度由 0.5 改善为 1 秒（请见下面 SOP 文件），预防不良品流出。 Owner: 罗玉华 Date :2026-03-03
+APCB 18 D5.选择永久性对策(Choose and Verify Permanent Corrective Actions) 5.2选择流出原因之永久性对策(Choose permanent corrective actions for the root cause of outflow): Owner: 罗玉华 Date :2026-03-03 2. 改善 维 修产品检验 方式 ：由目视检验改善为 AVI 机检，预防不良流出 。 改善前 改善后
+APCB 19 D6.验证永久性对策(Validate Permanent Corrective Actions ) 6.1验证发生原因之永久性对策(Validate permanent corrective actions for the root cause of occur): Item 改善对策 导入日期 查核对策 是否实施 效果确认 1 露铜改善改善： 提高曝光台面清洁频率，由 60Pnl 改善 50Pnl/ 次（请见下面 sop 文件），确保曝光台面洁净无异物。 2026-03-03 是 待新 周期产品 确认效果 Owner: 罗玉华 Date :2026-03-03
+APCB 2 客户端反馈 Feedback Information 异常类别 (Defect Type): 1. □ 进料批退LRR 2. □ 生产线不良MDR 3. ▓ 客诉CCAR □ 其它Other: . 异常状况说明 (Problem Description): 外观不良：露铜、积油（补油） 发生时间 (When): 2026-03-02 发生地点 (Where): 客户 SMT 反应人员 (Who): 采购/工单 单号 (PO/WO Number): 产品料号 (Product P/N.): S734EZ079BB 进货/工单 数量 (Incoming/WO Q'ty): 检查数量 (Sampling Q'ty): 3000 不良数量 (Defect Q'ty): 20pcs 不良率 (Failure Rate): 0.66% 不良照片 (Defect Photo):  反馈供应商处理窗口 (Vendor member): 竞陆电子 / 客服课 联系方式 (Contact method):
+APCB 20 D7.预防问题再发(Prevent Reoccurrence of the Problem) 7.预防问题再发(Prevent Reoccurrence of the Problem): Owner: 李勇 Date :2026-03-03 Item 改善对策 加入规范时间 附件 1 QA 根据 SOP 文件、改善对策稽核现场作业现场，全厂通报稽核不符合项，并对责任人绩效考核 2026-03-03
+Thank You !
+APCB 3 D1. 建立解决问题小组 (Team Members) 姓名 Name 部门 Department 姓名 Name 部门 Department 于湘泽 品质经理 梁文召 工艺部经理 何少华 生产部经理 顾少军 品质部主管
+APCB 4 D2.异常状况描述(Description of problem) 客诉问题： 2/27 号定位防焊掉油，穴位 :B7 料号： S734EZ079B D/C : 2529 ， 投产 3000pcs ， 露铜 :9pcs ， 不良率 :0.3% ； 积墨 :11pcs ，不良率 :0.36 ％， 不良现象：
+APCB 5 D3.建立短期对策(Interim Containment Actions) Owner: Date : OTC 客诉异常品处理记录表 反馈日期 ： 2026-03-03 异常描述： S734EZ079BB （ 15445A0 ） , 周期： 2529  , 投产： 3000pcs, 露铜 :9pcs ，不良率 :0.3% ；积墨 :11pcs ，不良率 :0.36 ％， 供应商： ZL WIP 状态 料號 週期 數量 处理方式 处理进度 备注 APCB 仓库  /  /  /  /  /  / 进料检验 S734EZ079BB  2529  3000  沟通特采  已沟通  / 供应商 库存 S734EZ079BB  / 0  /  /  / 产线 S734EZ079BB  / 0  /  /  / 客户端 已打件 /  /  /  /  /  / 未打件 /  /  /  /  /  / 在途 客户在途  /  /  /  /  /  / 供应商在途 /   /  /  /  /  /
+APCB 6 D3.建立短期对策(Interim Containment Actions) 3.1 影响批处理 (Confirm about Lot Exposure) 3.2 其他短期措施 (Other Interim Containment Actions ) 1). 确认 APCB 库存品状况 ： 库存 0 。 2). 确认APCB在制品状况 ： 在线 0 。 Owner: Date : 客户端库存品处理方式： 特采上线生产。
+APCB 7 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 1). 确认 不良现象 ：  1 、露铜 ：定位单点 、 细小露铜，露铜旁无擦痕印（图 1 ）。  2 、积油： FQC 维 修补油现象（图 2 ）。 图 1 图 2
+APCB 8 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2 ). 原因分析 ：  2.1.1 露铜 原因分析  ： 单点定位露 铜 40 倍 CCD 放大镜分析，露铜边缘光滑，无异物擦花印迹 （见下图） ，与曝光、显影焊盘相同。初步确认因曝光异物导致油墨没 曝光（没发生 光聚合 反应 ）， 与显影焊盘一样显影出铜面露铜。
+APCB 9 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2.1 ）露铜原因分析 ：  2.1.2 排 查阻 焊生产 流程分析：产品从表面处理到显影检验共 6 个流程，与露铜有直接关连的只有曝光流程。 预固化烤板 丝印油墨 曝光焊盘 显影焊盘 检验出板 表面处理

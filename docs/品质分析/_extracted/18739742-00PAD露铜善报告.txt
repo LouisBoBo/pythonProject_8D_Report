@@ -1,0 +1,44 @@
+# 18739742-00PAD露铜善报告.xlsx
+
+8D 改 善 报 告
+8D  Corrective Action Report
+客户名称
+customer  name | B60 | 产品型号(Part No) | 18739742-00 | 交货日期
+(Delivery Date） | /
+交货数量(Del. QTY） | / | 不良数量(Ng. QTY） | 601pcs | 投诉日期
+Complaint Date | 2026-02-05 00:00:00
+D1：小组成员（Team Members）
+成员Member | 职能Function | 成员Member | 职能Function | 成员Member | 职能Function
+张奖平 | 工艺经理 | 于湘泽 | 品质经理 | 吕亚婷 | 客服工程师
+李勇 | 品质副经理 | 何少华 | 生产经理 | 颉亚刚 | 生产主管
+D2:问题描述   （Problem escription） | FQC目检发现PAD露铜601pcs。点状露铜不良，无划伤不定位，周期：2611.
+图示（graphical representation） | 1.不良品图示。
+D3:临时措施(Instant Actions) | 执行部门 Implement Dept | 执行日期Implement Date | 效果确认(effect confirmation)
+过程产品（WIP on process） | 无 | 品质部 | 2026-02-05 00:00:00 | /
+成品库存（Finished Parts in Stock） | 无 | 品质部 | 2026-02-05 00:00:00 | /
+客户处产品（Product in customer） | / | / | / | /
+其他（Other） | / | / | / | /
+D4:根本原因分析(Analyze the root cause)
+板面划伤产生原因(produced Cause)
+1：不良现状分析：从不良图片上分析，不良位置PAD上露铜未沉上锡，说明在沉锡时有异物，抗沉锡药水。
+2：对不良进行流程分析，如下为生产流程图：
+开料→内层线路→压合→钻孔→沉铜板电→线路→防焊→文字→成型→测试→FQC1→沉锡→FQC→FQA→包装→出货。
+对流程进行分析确认为沉锡时出现异常。
+3：经查沉锡时滚轮是有异物 在传送时滚轮上异物反粘到PAD上，在沉锡时PAD上有异物洛合剂无法沉锡时在异物上，在搬动或转板过程中异物脱落，导致PAD上露铜不良发生。
+经调查为新员工操作经验技能不足以及AVI机检验时间过快为0.5s且露铜位置较小，停顿时间短，画面跳转时间过快，人员精力不集中时容易漏失
+D5:纠正措施(orrective Action) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认(effect confirmation)
+更换沉锡线滚轮，旧滚轮报废处理。 | 颉亚刚 | 2026-02-06 00:00:00 | 已完成
+2.流出改善对策：
+  对员工进行一对一培训.必须熟练掌握检验标准并熟练操作AVI检验机才能上岗作业.将AVI机画面停顿时间由原来0.5s改为1s，并设置密码，防止员工随意改动 | 罗玉华 | 2026-02-06 00:00:00 | 已完成
+D6:预防措施:(Prevention Actions) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认(effect confirmation)
+QA根据SOP文件、改善对策稽核现场作业现场，全厂通报稽核不符合项，并对责任人绩效考核 | 李勇 | 2026-02-06 00:00:00 | 已改善
+D7:效果验证（Effect verification)
+待下批生产确认改善效果 | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认(effect confirmation)
+以上改善对策已完成，改善中. | 品质部 | 2026-02-06 00:00:00 | 待跟进
+D8.验证完成(Verify and Congratulation)
+关闭日期 (Close Date)
+验证人(verifier)
+联络人: | 制作(Prepared By) | 审核(Checked By) | 批准(Approved By)
+电话/传真: | 吕亚婷 | 李勇 | 于湘泽
+E-Mail:zlkf@zlpcb.net
+s

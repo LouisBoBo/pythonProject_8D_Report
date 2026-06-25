@@ -1,0 +1,54 @@
+# SV PDC SUB VER.5定位油墨上PAD不良分析改善报告.xls
+
+纠正预防措施报告-8D
+Corrective & Preventive Action Report-8D
+料号
+P/N | SV PDC SUB VER.5 | 客户代码
+Customer code | a68 | 反馈时间
+Feedback Time | 46035.0
+联系人
+Contact Person | 金小姐 | 产品类别
+Product Category | 量产      样品
+  Production   Sample | 接受人
+Recipient | 陈名吉
+1.小组成员
+Team Members | 刘贤玉（工艺工程师）、何少华（生产经理）、蔡志华（品质主管））、于湘泽（品质经理）、罗玉华（FQC主管）、万雄风（客服工程师）、颉亚刚（防焊主管）。
+2.问题描述
+Problem Description | 2026年1月9日投诉SV PDC SUB VER.5 定位油墨上PAD不良，不良周期：25-11-24
+3.临时措施
+ Interim Measures | 场所Location | 受影响数量Affected Quantity | 处置方式  Disposal Methods
+客户处Customer | 确认中 | 沟通处理
+成品仓Finished 
+    Goods Warehouse | 16200PCS | 新周期
+在制品In Production | 前工序：46009PCS | 正常生产
+运输中In Transport | 无 | 无
+4.原因调查分析（含产生原因及流出原因）
+Analysis of inverstigation(including outflow causes) | 原因分析：
+1.从客户反馈不良图片上分析：IC位油墨上PAD。
+2.经查MES记录此料号251124周期板子在防焊生产时采用LDI曝光机和LED曝光机生产，而LDI曝光是工程资料生产，而LED曝光机采用的是菲林曝光生产，而客户反馈定位性不良，只有菲林出现异常时都会出现性不良发生。
+3.现场与防焊主管确认当时防焊在曝光时由于菲林放置不规范容易擦花菲林药膜面，曝光时不良位置透光，导致曝光时曝光能量穿透曝死，显影时无法显影掉，造成油墨粘在PAD上。
+流出原因：
+1:VRS复判时员工调了复判画面由时间由1S,更改为0.5s，停留时间过短，导致人员漏复判。
+责任人：罗玉华
+Responsible | 日期：2026.1.15
+Due date：
+5.纠正措施 | 如何避免类似情况今后的再次发生How will this issue be avoided in the future?
+防焊采用LDI曝光方式生产，可以有效避免菲林擦花带的油墨上PAD。
+6.预防措施
+Prevention | 1.防焊生产时由LED曝光生产更改为LDI曝光生产
+2.防焊菲林放置统一采用挂钩垂直方式放置，防止菲林放置不规范导致菲林变形，旧菲林作报废处理。
+
+
+
+
+
+
+
+3.AVI机参数设置密码保护，参数调整权限只有工程师级以上人员。
+责任人：颉亚刚、罗玉华                      审核：于湘泽             日期：2026-1-15
+7.文件化
+Documentation | 新增MI  FQC 内部客检栏客户投诉信息问题点及投诉日期。
+8.问题关闭
+Issues Closed | 问题未改善                                          没问题                                    签名/日期：于湘泽 2026-1-15
+     Pending issues                                  No issues                                Signature/Date ：
+ZL-OP-17-02 A

@@ -1,0 +1,16 @@
+# 与 Dify 共用 Docker 网络
+#
+# 1. 查 Dify 网络名：docker network ls | grep -i dify
+# 2. 启动：
+#    DIFY_DOCKER_NETWORK=dify_default docker compose -f docker-compose.yml -f docker-compose.dify-network.yml up -d --build
+# 3. .env 中 DIFY_BASE_URL 设为容器内地址，例如 http://api:5001/v1
+
+services:
+  api:
+    networks:
+      - dify_net
+
+networks:
+  dify_net:
+    external: true
+    name: ${DIFY_DOCKER_NETWORK:-dify_default}

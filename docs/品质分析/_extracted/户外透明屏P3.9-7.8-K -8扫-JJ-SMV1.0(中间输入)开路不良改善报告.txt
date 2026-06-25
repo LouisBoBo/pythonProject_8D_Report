@@ -1,0 +1,56 @@
+# 户外透明屏P3.9-7.8-K -8扫-JJ-SMV1.0(中间输入)开路不良改善报告.xls
+
+纠正预防措施报告-8D
+Corrective & Preventive Action Report-8D
+料号
+P/N | 户外透明屏P3.9-7.8-K -8扫-JJ-SMV1.0(中间输入) | 客户代码
+Customer code | B42 | 反馈时间
+Feedback Time | 2025.12.15
+联系人
+Contact Person | // | 产品类别
+Product Category | 量产      样品
+  Production   Sample | 接受人
+Recipient
+1.小组成员
+Team Members | 于湘泽(品质部总监)、蔡志华(品质主管)、顾少军(成型主管)、吕亚婷(客服工程师）、刘贤玉（工艺工程师）
+2.问题描述
+Problem Description | 不良问题：客户端反馈 户外透明屏P3.9-7.8-K -8扫-JJ-SMV1.0(中间输入)型号（本厂型号：B42S06K08449A0）开路不良， 周期：2403 ，不良数量：1PCS。
+3.临时措施
+ Interim Measures | 场所Location | 受影响数量Affected Quantity | 处置方式  Disposal Methods
+客户处Customer | 1PCS | 退货回分析，已退回
+成品仓Finished 
+    Goods Warehouse | 无 | 无
+在制品In Production | 无 | 无
+运输中In Transport | 无 | 无
+4.原因调查分析（含产生原因及流出原因）
+Analysis of inverstigation(including outflow causes) | 原因分析：
+1：对客户寄回PCBA进行万用表测量线路两端是否有阻值，万用表显示阻值无穷大，说明不良位置开路不良。
+2.用放大镜下观察不良位置线路明显断开，且在锣槽位置
+3.在100倍放大镜下观察发现开路位置有明显发黑不良，发黑位置在锣槽角上。
+4：经工艺工程师分析确认为在成型时锣板烧板，导致线路被锣断，造成开路不良，现场与成型人主管调查发现，由于不良为样品，当时锣板时2轴锣机生产，锣板过程中刀径短导致锣板烧板不良。
+流出原因：
+经调查确认我司样品为大板飞针测试，成型在飞针测试后，由于飞针测试在不良板上没有做标识，FQC检验时无法检验到开路不良，导致不良流出。
+责任人：顾少军
+Responsible | 日期：2025.12.23
+Due date：
+5.纠正措施 | 如何避免类似情况今后的再次发生How will this issue be avoided in the future?
+1：成型锣板时发现锣板烧板不良时将板子送报废房进行报废处理。
+2：测试飞针找点后确认不良在板面画标识，防止不良板流出。
+6.预防措施
+Prevention | 1:成型锣板时发现锣板烧板不良时将板子送报废房进行报废处理，由成型主管对传值机人员进行现场培训。
+
+
+
+
+
+
+
+
+
+
+2:大板飞测试有异常板在板面进行标识后给找点人员进行找点，找点人员在确认问题后在异常板上划板标识，防止不良混入好板中。
+7.对策落实确认Confirmation of excuting strategy | 品质每天监督现场执行。
+8.问题关闭
+Issues Closed | 问题未改善                                          没问题                                    签名/日期
+     Pending issues                                  No issues                                Signature/Date ：
+ZL-OP-17-02 A

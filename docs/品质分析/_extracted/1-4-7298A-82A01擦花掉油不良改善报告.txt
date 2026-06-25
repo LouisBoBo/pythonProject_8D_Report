@@ -1,0 +1,57 @@
+# 1-4-7298A-82A01擦花掉油不良改善报告.xls
+
+纠正预防措施报告-8D
+Corrective & Preventive Action Report-8D
+料号
+P/N | 1-4-7298A-82A01 | 客户代码
+Customer code | B24 | 反馈时间
+Feedback Time | 46041.0
+联系人
+Contact Person | // | 产品类别
+Product Category | 量产      样品
+  Production   Sample | 接受人
+Recipient
+1.小组成员
+Team Members | 于湘泽(品质部总监)、蔡志华(品质主管)、颉亚刚(防焊主管)、陈名吉(客服工程师）、刘贤玉（工艺工程师）、罗玉华（FQC主管）
+2.问题描述
+Problem Description | 不良问题：客户端反馈 1-4-7298A-82A01擦花露铜（本厂型号：P04K17800A0） ， 周期：2541 ，不良数量：1SET。
+3.临时措施
+ Interim Measures | 场所Location | 受影响数量Affected Quantity | 处置方式  Disposal Methods
+客户处Customer | 1PCS | 报废处理
+成品仓Finished 
+    Goods Warehouse | 无 | 无
+在制品In Production | 无 | 无
+运输中In Transport | 无 | 无
+4.原因调查分析（含产生原因及流出原因）
+Analysis of inverstigation(including outflow causes) | 原因分析：
+1：客户反馈图片分析擦花露铜在文字下面，说明擦花在文字丝印前。
+2.2：对不良进行流程分析，如下为生产流程图：
+3.经现场确认阻焊显影后人员收板动作不规范（单手接板），板角碰撞板内导致擦花，因显影后未经过高温烘烤，
+油墨未完全固化导致擦花掉油，产生工序为阻焊从现象分析为阻焊油墨未完全固化时擦花导致：
+流出原因：
+经调查为新员工操作经验技能不足以及AVI机检验时间过快为0.5s，停顿时间短，画面跳转时间过快，人员精力不集中时容易漏失
+责任人：颉亚刚
+Responsible | 日期：2026.1.19
+Due date：
+5.纠正措施 | 如何避免类似情况今后的再次发生How will this issue be avoided in the future?
+制作客诉信息传递单下发给防焊、FQC、由部门主管对内部人员进行培训。
+6.预防措施
+Prevention | 1.制程改善对策：
+规范阻焊收板人员收板动作，必须双手接板，对部门人员进行培训提高员工对产品品质认知，现场IPQA监督执行
+
+
+
+
+
+
+
+
+
+
+2.流出改善对策：
+  对新员工进行一对一培训.必须熟练掌握检验标准并熟练操作AVI检验机才能上岗作业.将AVI机画面停顿时间由原来0.5s改为1s，并设置密码，防止员工随意改动
+7.对策落实确认Confirmation of excuting strategy | 品质每天监督现场执行。
+8.问题关闭
+Issues Closed | 问题未改善                                          没问题                                    签名/日期
+     Pending issues                                  No issues                                Signature/Date ：
+ZL-OP-17-02 A

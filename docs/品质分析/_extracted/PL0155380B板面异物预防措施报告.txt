@@ -1,0 +1,268 @@
+# PL0155380B板面异物预防措施报告.doc
+
+景旺工厂Kinwong Site
+
+客户投诉编号
+Customer Complaint No.
+20260317001
+客户名称Customer Name
+
+投诉日期
+Complaint Issued Date
+2026.3.17
+客户代码Customer Code
+A36
+产品描述
+Part Description
+
+客户型号和版本Customer P/N & Rev
+PL0155380B
+CAR要求日期
+CAR Requested date
+2026.3.18
+产品编号和版本
+Plant P/N& Rev
+A36P04K15448A
+CAR 回复日期
+CAR Submitted date
+2026.3.18
+投诉来源
+Complaint source
+□IQC Inspection  ΡProduction line  □0-KM   □Warranty   □Others_________
+  IQC检查         客户产线         0-公里      保修期        其它___________
+D1: Team Formation (团队组成)
+组长 Team Leader
+编号Number
+姓名Name
+部门Department
+
+1
+于湘泽
+品质部
+组员 Team Member
+编号Number
+姓名Name
+部门Department
+编号Number
+姓名Name
+部门Department
+1
+于湘泽
+品质部
+4
+陈名吉
+品质部
+2
+何少华
+生产部
+5
+罗玉华
+品质部
+3
+颉亚刚
+生产部
+6
+
+
+D2: 问题描述(Problem Description)
+缺陷 Defect: 板面异物
+周期 Date Code  260224
+缺陷率Defect rate 4pcs
+缺陷图片Defect Photo
+
+
+详细信息如下Detailed information as below:
+2.1发生什么问题What happened ? 
+开路
+2.1谁发现的Who detected ? 
+客户端 
+2.3何时发现When detected ? 
+2026年3月17日   
+2.4哪里发现的Where detected? 
+客户端来料检验
+2.4.1 顶面还是底面Top side or bottom side?
+顶面
+2.4.2 是否固定位或固定单元Fixed location or not?
+非固定位置
+2.5如何判定是问题Why is it a problem?
+外观检验
+2.6怎么发现问题的How was it detected ? 
+来料检验
+2.7多少缺陷品How many defective parts found ? 
+4pcs
+D3: 围堵措施(Containment Actions )
+3.1客户端产品Customer site 
+数量/周期Quantity/ Date Code
+处理方式
+Disposition
+处理结果
+Disposition result
+责任人
+Responsible
+实施日期Implementation date
+PCB
+4PCS
+安排人员返工
+检验中
+陈名吉
+2026.3.18
+PCBA
+/
+/
+/
+/
+/
+3.2路途中产品
+In Transit 
+/
+/
+/
+/
+/
+3.3库存产品
+ Warehouse 
+167pcs
+提仓返测
+已完成，无不良
+陈名吉
+2026.3.18
+3.4流程中产品
+ WIP 
+5 5831       /
+/
+/
+/
+ /
+3.5 其它
+Others
+/
+/
+/
+/
+     /
+D4: 根本原因分析(Root Cause Analysis ) （必要时使用鱼骨图和5Why, If necessary, Fishbone and 5Why is applied）
+根据客户反馈信息为板面异物，异物粘在板面上，其它位置光滑平整无异物。 
+
+对防焊生产流程进行分析：红色位置为异常工序。
+
+通过流程分析，不良产生于防焊丝印，现场与防焊丝印工调查确认发现，塞孔后未对板面进行粘尘，清除表面垃圾、异物，导致丝印后垃圾、异物仍然吸附的板面。
+3.现场调查：员工在丝印防焊油墨前未过除尘机器，塞孔后烤板板面有静电，异物吸附在板面上导致丝印后油墨垃圾异物。
+流出原因：
+FQC过AVI机检后，员工复判时误判，员工误认为IPC-A-600H CLASS 2，可以接收，导致不良流出. 
+D5: 纠正措施及执行(Corrective Actions and implementation )
+责任人Responsible
+实施日期Implementation date
+
+
+防焊丝印板子在丝印油墨前增加一次板面清洁、除尘。
+
+
+
+
+
+
+
+
+
+2.FQC主管组织内部人员进行现场培训客户标准。
+
+
+
+
+
+
+
+
+
+3.修改防焊丝印作业指导书，增加Mi要求三级标准板子防焊丝印前进行除尘后再丝印。
+
+
+
+
+
+
+
+颉亚刚
+罗玉华
+
+2026.3.18
+D6: 验证纠正措施(Verification of Corrective Actions )
+确认人Verified by
+确认日期
+Verification date
+现场已按措施执行，品质不定时现场稽查
+
+蔡志华
+
+2026.3.18
+D7: 预防再发生(Prevent Recurrence )
+责任人Responsible
+实施日期Implementation date
+外观三级标准板在防焊丝前再过除尘一次
+颉亚刚
+      2026.3.18
+适当时，更新这些项目反映更改内容(When appropriate, update these items to reflect the change)
+文件Document
+负责人Responsible
+完成日期Completed date
+文件编号Document No.
+版本Version
+操作指示SOP
+  颉亚刚
+2026-3-25
+ZL-PD-SM-01
+B/0
+控制计划Control Plan
+        //
+//
+//
+//
+失效分析FMEA
+//
+//
+           //
+        //
+生产指示MI
+        //
+        //
+           //
+        //
+其它Others
+
+
+
+D8: 小组祝贺Congratulate the team
+是否可以结案？  □有效  Yes             □无效 No    重新检讨CAR编号____________________
+跟进人Followed by
+
+批准Approved by 
+
+日期Date
+
+日期Date 
+
+
+
+
+
+
+
+
+
+
+
+
+纠正预防措施报告(8D)
+(Corrective and Preventive Action Report)
+
+
+
+KW1-OP-25-02-C                                                                        page PAGE1 / NUMPAGES4
+
+
+
+
+
+
+
+

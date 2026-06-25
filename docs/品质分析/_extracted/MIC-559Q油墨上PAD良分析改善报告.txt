@@ -1,0 +1,80 @@
+# MIC-559Q油墨上PAD良分析改善报告.xlsx
+
+8D 改 善 报 告
+8D  Corrective Action Report
+客户名称
+customer  name | e03 | 产品型号(Part No) | MIC-559Q | 投诉日期
+Complaint Date | 2025-12-22 00:00:00
+交货数量(Del. QTY） | / | 不良数量(Ng. QTY） | 1pcs
+D1：小组成员（Team Members）
+成员Member | 职能Function | 成员Member | 职能Function | 成员Member | 职能Function
+张奖平
+Zhang Jiangping | 工艺经理
+Technology Manager | 于湘泽
+Yu Xiangze | 品质经理
+Quality Manager | 吕亚婷
+Lv Yating | 客服工程师
+Customer Service Engineer
+李勇
+Li Yong | 客服经理
+Customer Service Manager | 颉亚刚
+Xie Yagang | 阻焊主管
+Solder Mask Supervisor | 罗玉华
+Luo Yuhua | FQC主管
+FQC Supervisor
+D2:问题描述   （Problem escription） | 客户反馈MIC-559Q 厂内料号：E03P06I14725A0检验发现PAD上有油墨，交货数量：423PCS，不良数量：1PCS，周期4125
+Customer feedback: MIC-559Q (internal part number: E03P06I14725A0) was found with ink on the PAD during inspection. Delivery quantity: 423 PCS, defective quantity: 1 PCS, lot number: 4125.
+图示（graphical representation） | 1.不良品图示。
+D3:临时措施(Instant Actions) | 执行部门 Implement Dept | 执行日期Implement Date | 效果确认(effect confirmation)
+过程产品（WIP on process） | 无
+NA | / | / | /
+成品库存（Finished Parts in Stock） | 0pcs | / | / | /
+客户处产品（Product in customer） | 无
+NA | / | / | /
+其他（Other） | / | / | / | /
+D4:根本原因分析(Analyze the root cause)
+油墨堵孔 产生原因(produced Cause)
+1.PAD部分位置被油墨覆盖，油墨像是浮在PAD上。
+Some areas of the PAD are covered with ink, which appears to be floating on the surface of the PAD.
+
+
+
+
+
+2.防焊丝印后流程为：防焊→文字→沉金→成型→测试→FQC→………………→入库，红色字体为异常产生工序
+The process flow after solder resist printing is: Solder Resist → Legend → Immersion Gold → Forming → Testing → FQC → ……………… → Warehousing. The steps highlighted in red are the suspected stages where the abnormality may have occurred.
+防焊：经现场调查发现防焊QC修理油墨放在检验台上，在补油时油墨掉在检验台上，检验过程中检验台上油墨返粘到板面
+Solder Resist: An on-site investigation revealed that the solder resist QC personnel placed ink for repair on the inspection table. During ink replenishment, ink dripped onto the inspection table, and in the subsequent inspection process, the ink on the table re-adhered to the board surface.
+文字：文字丝印油墨为白色文字而PAD上油墨有绿油，与文字无关联，可以排除。
+Legend: The legend/silkscreen ink used is white, while the ink on the PAD appears to be green solder mask. There is no correlation, so this step can be ruled out.
+沉金：只是在PAD上通过药水反应沉上一层薄薄的镍金，油墨上PAD无关联，可以排除。
+Immersion Gold: This process only deposits a thin layer of nickel and gold on the PAD through chemical reaction. It is not related to ink on the PAD and can be ruled out.
+成型：按客户图纸将多余的不要锣掉与油墨覆盖PAD无关联，可以排除。
+Forming: This process involves routing away excess material according to the customer's drawings and is not related to ink coverage on the PAD. It can be ruled out.
+测试：机器自动测试PASS与FALL与油墨覆盖PAD无关联，可以排除。
+Testing: Machine automated testing (PASS/FAIL) is not related to ink coverage on the PAD and can be ruled out.
+FQC：目视检验、AVI机检验与油墨覆盖PAD无关联，可以排除。
+FQC: Both visual inspection and AVI (Automated Visual Inspection) machine inspection are not related to ink coverage on the PAD and can be ruled out.
+流出原因：
+对FQC现场进行排查发现检验台面状态放置混乱，不良板未放置于规定区域，易造成不良板混入OK板中导致流入客户端。
+Root Cause of Escape:
+An investigation of the FQC area revealed that the inspection workbench was in a disorganized state. Defective boards were not placed in the designated area, which could easily lead to their mixing with accepted boards and subsequent delivery to the customer.
+D5:纠正措施(orrective Action) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认(effect confirmation)
+将客诉信息传递单发经给防焊、FQC主管、由当工序主管组织内部人员进行培训.
+The customer complaint information report has been forwarded to the Solder Resist and FQC supervisors. The respective process supervisors are required to organize internal training for their personnel. | 阻焊/FQC | 2025-12-24 00:00:00 | 已完成
+D6:预防措施:(Prevention Actions) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认(effect confirmation)
+1：防焊QC检验台制作油墨放置区域，检验台上不允许放置修理油墨。每班上下班时用酒精与无尘布擦洗检验台面，防止检验台上油墨返粘到板面。
+A designated ink storage area has been established at the solder resist QC inspection station. Repair ink is strictly prohibited on the inspection table. At the start and end of each shift, the inspection table surface must be cleaned with alcohol and lint-free cloths to prevent ink residue from re-adhering to board surfaces. | 阻焊
+FQC | 2025-12-24 00:00:00 | 已完成
+2：规范FQC检验区域放置，不良板不可与OK板同时放置于检验台面上，需放置于规定区域，由现场FQA进行监督执行
+Standardize the placement within the FQC inspection area. Defective boards must not be placed on the inspection table alongside accepted boards. They must be placed in the designated area, with on-site FQA personnel responsible for monitoring compliance.
+3：将客诉信息传递单发经给防焊、FQC主管、由当工序主管组织内部人员进行培训.
+The customer complaint information report has been forwarded to the Solder Resist and FQC supervisors. The respective process supervisors are required to organize internal training for their personnel.
+D7:水平展开及标准化（Similar disposal and standardization) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认(effect confirmation)
+/ | / | / | /
+D8.验证完成(Verify and Congratulation)
+关闭日期 (Close Date)
+验证人(verifier)
+联络人: | 制作(Prepared By) | 审核(Checked By) | 批准(Approved By)
+电话/传真: | 陈名吉 | 李勇 | 于湘泽
+E-Mail:zlkf@zlpcb.net

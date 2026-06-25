@@ -1,0 +1,11 @@
+.report_env/
+.env
+__pycache__/
+*.pyc
+*.pyo
+.idea/
+node_modules/
+frontend/dist/
+*.docx~
+*.db
+.DS_Store

@@ -1,0 +1,36 @@
+# 生产环境 Docker Compose 覆盖配置
+# 用法: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+
+services:
+  postgres:
+    ports: []  # 不暴露数据库到宿主机
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请设置 POSTGRES_PASSWORD}
+
+  api:
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      ENABLE_OPENAPI: "false"
+      MES_MOCK_MODE: "false"
+      MES_ALLOW_MOCK_FALLBACK: "false"
+      API_KEY: ${API_KEY:?请设置 API_KEY}
+      DATABASE_URL: postgresql://report:${POSTGRES_PASSWORD}@postgres:5432/report8d
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1G
+
+  web:
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 256M

@@ -1,0 +1,47 @@
+---
+description: 8D 智能体闭环必须在 Dify 工作流内 Loop 实现，禁止以外部脚本替代为主方案
+alwaysApply: true
+---
+
+# Dify 内 Loop 智能体（硬性要求）
+
+## 产品约束
+
+- **智能体多轮闭环必须在 Dify 工作流画布内用 Loop 节点实现**（Generate → Evaluate → Revise → Assigner 写回）。
+- **不要**将 `scripts/agent_run_8d.py` 或「多次 API 调单轮工作流」作为对用户的主方案或默认推荐。
+- 外部脚本仅作本地调试/批量 trace，不作为交付架构。
+
+## 标准链路
+
+```
+开始 → HTTP data-bundle → parse_data_bundle → build_d4_context
+  → Loop[
+      compose(绑 Loop 变量) → LLM → parse_8d_json(绑 Loop.agent_round)
+      → LLM评估 → parse_evaluation
+      → prepare_revision_brief → agent_update_loop_state → Assigner写回8项
+    ]
+  → finalize_agent_output → 结束
+```
+
+## Loop 变量（8 个）
+
+`agent_round`, `revision_brief`, `previous_report_json`, `qualified`, `report_json`, `evaluation_json`, `total_score`, `parse_message`
+
+**Break：** `Loop.qualified` is `合格`
+
+## 绑定铁律（假循环根因）
+
+| 节点 | 必须绑 Loop，禁止绑「开始」 |
+|------|---------------------------|
+| compose | agent_round, revision_brief, previous_report_json |
+| parse_8d_json | agent_round |
+| prepare_revision_brief | agent_round |
+
+compose 第 2 轮若缺 `revision_brief` 应失败（`compose_llm_prompt.py` 硬校验）。
+
+## 参考文件
+
+- 接线：`docs/DIFY_LOOP_手动接线.md`
+- 绑定核对：`docs/DIFY_LOOP_绑定核对单.md`
+- 全量 DSL 对照：`dify/workflows/8d_report_generator_loop.yml`（勿强依赖导入；可对照绑定）
+- 骨架导入：`dify/workflows/8d_report_generator_loop_import.yml`

@@ -1,0 +1,1231 @@
+app:
+  description: Loop 智能体骨架（STUB 代码）→ 导入后粘贴 .py，再在 UI 补全 Loop 内节点
+  icon: 🤖
+  icon_background: '#E4FBCC'
+  mode: workflow
+  name: PCB 8D 报告生成器（Loop 骨架）
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.6.0
+workflow:
+  conversation_variables: []
+  environment_variables:
+  - description: FastAPI 域名（不含 https://）
+    id: a1000001-0001-4000-8000-000000000001
+    name: BASE_URL
+    selector:
+    - env
+    - BASE_URL
+    value: localhost:8000
+    value_type: string
+  - description: FastAPI X-API-Key
+    id: a1000001-0002-4000-8000-000000000002
+    name: API_KEY
+    selector:
+    - env
+    - API_KEY
+    value: ''
+    value_type: string
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  rag_pipeline_variables: []
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: http-request
+      id: 1882000000001-source-1882000000002-target
+      source: '1882000000001'
+      sourceHandle: source
+      target: '1882000000002'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: http-request
+        targetType: code
+      id: 1882000000002-source-1882000000003-target
+      source: '1882000000002'
+      sourceHandle: source
+      target: '1882000000003'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: code
+      id: 1882000000003-source-1882000000007-target
+      source: '1882000000003'
+      sourceHandle: source
+      target: '1882000000007'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: loop
+      id: 1882000000007-source-1882000000011-target
+      source: '1882000000007'
+      sourceHandle: source
+      target: '1882000000011'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: loop
+        targetType: code
+      id: 1882000000011-source-1882000000015-target
+      source: '1882000000011'
+      sourceHandle: source
+      target: '1882000000015'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: end
+      id: 1882000000015-source-1882000000006-target
+      source: '1882000000015'
+      sourceHandle: source
+      target: '1882000000006'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: loop-start
+        targetType: code
+        loop_id: '1882000000011'
+      id: n1882000000011start-source-1882000000010-target
+      source: n1882000000011start
+      sourceHandle: source
+      target: '1882000000010'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: code
+        targetType: llm
+        loop_id: '1882000000011'
+      id: 1882000000010-source-1882000000004-target
+      source: '1882000000010'
+      sourceHandle: source
+      target: '1882000000004'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: llm
+        targetType: code
+        loop_id: '1882000000011'
+      id: 1882000000004-source-1882000000005-target
+      source: '1882000000004'
+      sourceHandle: source
+      target: '1882000000005'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: code
+        targetType: llm
+        loop_id: '1882000000011'
+      id: 1882000000005-source-1882000000008-target
+      source: '1882000000005'
+      sourceHandle: source
+      target: '1882000000008'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: llm
+        targetType: code
+        loop_id: '1882000000011'
+      id: 1882000000008-source-1882000000009-target
+      source: '1882000000008'
+      sourceHandle: source
+      target: '1882000000009'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: code
+        targetType: code
+        loop_id: '1882000000011'
+      id: 1882000000009-source-1882000000012-target
+      source: '1882000000009'
+      sourceHandle: source
+      target: '1882000000012'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: code
+        targetType: code
+        loop_id: '1882000000011'
+      id: 1882000000012-source-1882000000013-target
+      source: '1882000000012'
+      sourceHandle: source
+      target: '1882000000013'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    - data:
+        isInIteration: false
+        isInLoop: true
+        sourceType: code
+        targetType: assigner
+        loop_id: '1882000000011'
+      id: 1882000000013-source-1882000000014-target
+      source: '1882000000013'
+      sourceHandle: source
+      target: '1882000000014'
+      targetHandle: target
+      type: custom
+      zIndex: 1002
+    nodes:
+    - data:
+        selected: false
+        title: 开始
+        type: start
+        variables:
+        - label: 料号
+          required: true
+          type: text-input
+          variable: part_no
+        - label: 异常说明
+          required: true
+          type: paragraph
+          variable: abnormal_reason
+        - label: 最大智能体轮次
+          required: false
+          type: number
+          variable: max_agent_rounds
+          default: '5'
+        desc: ''
+      height: 140
+      id: '1882000000001'
+      position:
+        x: 80
+        y: 280
+      positionAbsolute:
+        x: 80
+        y: 280
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        authorization:
+          config: null
+          type: no-auth
+        body:
+          type: none
+          data: []
+        headers: 'Accept: application/json
+
+          ngrok-skip-browser-warning: true
+
+          X-API-Key: {{#env.API_KEY#}}'
+        method: get
+        params: ''
+        retry_config:
+          max_retries: 3
+          retry_enabled: true
+          retry_interval: 100
+        selected: false
+        ssl_verify: true
+        timeout:
+          max_connect_timeout: 10
+          max_read_timeout: 60
+          max_write_timeout: 10
+        title: HTTP data-bundle
+        type: http-request
+        url: https://{{#env.BASE_URL#}}/api/v1/mes/data-bundle?part_no={{#1882000000001.part_no#}}&abnormal_reason={{#1882000000001.abnormal_reason#}}
+        variables: []
+        desc: ''
+      height: 141
+      id: '1882000000002'
+      position:
+        x: 380
+        y: 280
+      positionAbsolute:
+        x: 380
+        y: 280
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/parse_data_bundle.py 全文替换本代码\ndef main(**kwargs):\n    return {\"problem_summary\"\
+          : \"\", \"mes_context_json\": \"\", \"message\": \"STUB: paste parse_data_bundle.py\"}\n"
+        code_language: python3
+        outputs:
+          problem_summary:
+            children: null
+            type: string
+          mes_context:
+            children: null
+            type: object
+          mes_context_json:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+        selected: false
+        title: 解析 data-bundle + D1/D2/D3
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000002'
+          - body
+          value_type: string
+          variable: bundle_body
+        - value_selector:
+          - '1882000000001'
+          - part_no
+          value_type: string
+          variable: part_no
+        - value_selector:
+          - '1882000000001'
+          - abnormal_reason
+          value_type: string
+          variable: abnormal_reason
+        desc: ''
+      height: 52
+      id: '1882000000003'
+      position:
+        x: 680
+        y: 280
+      positionAbsolute:
+        x: 680
+        y: 280
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/build_d4_context.dify.py 全文替换本代码\ndef main(**kwargs):\n    return {\"d4_context_json\"\
+          : \"\", \"report_skeleton_json\": \"\", \"message\": \"STUB: paste build_d4_context.dify.py\"}\n"
+        code_language: python3
+        outputs:
+          d4_context:
+            children: null
+            type: object
+          d4_context_json:
+            children: null
+            type: string
+          report_skeleton_json:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+        selected: false
+        title: 构建 D4 上下文
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000003'
+          - mes_context
+          value_type: object
+          variable: mes_context
+        - value_selector:
+          - '1882000000001'
+          - part_no
+          value_type: string
+          variable: part_no
+        - value_selector:
+          - '1882000000001'
+          - abnormal_reason
+          value_type: string
+          variable: abnormal_reason
+        desc: ''
+      height: 52
+      id: '1882000000007'
+      position:
+        x: 980
+        y: 280
+      positionAbsolute:
+        x: 980
+        y: 280
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        break_conditions:
+        - comparison_operator: is
+          id: bc-qualified
+          value: 合格
+          varType: string
+          variable_selector:
+          - '1882000000011'
+          - qualified
+        error_handle_mode: terminated
+        logical_operator: and
+        loop_count: 5
+        loop_variables:
+        - id: lv-agent_round
+          label: agent_round
+          var_type: number
+          value_type: constant
+          value: 1
+        - id: lv-revision_brief
+          label: revision_brief
+          var_type: string
+          value_type: constant
+          value: ''
+        - id: lv-previous_report_json
+          label: previous_report_json
+          var_type: string
+          value_type: constant
+          value: ''
+        - id: lv-qualified
+          label: qualified
+          var_type: string
+          value_type: constant
+          value: ''
+        - id: lv-report_json
+          label: report_json
+          var_type: string
+          value_type: constant
+          value: ''
+        - id: lv-evaluation_json
+          label: evaluation_json
+          var_type: string
+          value_type: constant
+          value: ''
+        - id: lv-total_score
+          label: total_score
+          var_type: string
+          value_type: constant
+          value: '0'
+        - id: lv-parse_message
+          label: parse_message
+          var_type: string
+          value_type: constant
+          value: ''
+        selected: false
+        start_node_id: n1882000000011start
+        startNodeType: loop-start
+        title: 智能体 Loop（生成→评估→修订）
+        type: loop
+        desc: ''
+      height: 280
+      id: '1882000000011'
+      position:
+        x: 1280
+        y: 200
+      positionAbsolute:
+        x: 1280
+        y: 200
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 1680
+      zIndex: 1
+    - data:
+        selected: false
+        title: ''
+        type: loop-start
+        isLoopStart: true
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 48
+      id: n1882000000011start
+      position:
+        x: 40
+        y: 80
+      positionAbsolute:
+        x: 40
+        y: 80
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 44
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/compose_llm_prompt.py 全文替换本代码\ndef main(**kwargs):\n    return {\"llm_user_prompt\"\
+          : \"\", \"message\": \"STUB: paste compose_llm_prompt.py\"}\n"
+        code_language: python3
+        outputs:
+          llm_user_prompt:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+        selected: false
+        title: compose LLM prompt（首轮/修订）
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000011'
+          - agent_round
+          value_type: number
+          variable: agent_round
+        - value_selector:
+          - '1882000000011'
+          - revision_brief
+          value_type: string
+          variable: revision_brief
+        - value_selector:
+          - '1882000000001'
+          - part_no
+          value_type: string
+          variable: part_no
+        - value_selector:
+          - '1882000000001'
+          - abnormal_reason
+          value_type: string
+          variable: abnormal_reason
+        - value_selector:
+          - '1882000000001'
+          - max_agent_rounds
+          value_type: number
+          variable: max_agent_rounds
+        - value_selector:
+          - '1882000000003'
+          - mes_context_json
+          value_type: string
+          variable: mes_context_json
+        - value_selector:
+          - '1882000000007'
+          - d4_context_json
+          value_type: string
+          variable: d4_context_json
+        - value_selector:
+          - '1882000000007'
+          - report_skeleton_json
+          value_type: string
+          variable: report_skeleton_json
+        - value_selector:
+          - '1882000000011'
+          - previous_report_json
+          value_type: string
+          variable: previous_report_json
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 52
+      id: '1882000000010'
+      position:
+        x: 120
+        y: 60
+      positionAbsolute:
+        x: 120
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.3
+          mode: chat
+          name: gpt-4o
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: a1000001-0000-4000-8000-000000000001
+          role: system
+          text: "你是资深 PCB 制造品质工程师，精通 8D 方法论。\n\n## 模式\n\n1. **第 1 轮（润色）：** 以 `report_skeleton_json` 为结构基准，只做语言润色与 MES 数据注入\n\
+            2. **第 2 轮起（修订）：** 阅读 `revision_brief` 与上一轮报告，**针对性重写扣分章节**，可调整 D4/D5/D6 逻辑链\n\n## 硬性约束\n\n1. **禁止从零分析**——必须以\
+            \ report_skeleton 为结构基准\n2. **D4 润色范围**：defect_phenomenon 补不良率/数量；why_chain 每层 answer 仅润色正文，**保留【维度】前缀与末尾证据标注**\n\
+            3. **D5–D8 与骨架一致**——禁止空泛套话替换具体对策\n4. **L2 禁止人为归咎**（操作员疏忽/未执行等）\n5. **只输出 JSON**，无 Markdown\n\n## D4 answer 格式（与骨架一致）\n\
+            \n`【维度】因果正文 [证据标注]`\n\n- 维度序列遵循 matched_rule.l_m1e（通常 L1/L2=【机】，L3/L4=【法】）\n- 证据标注：L1 `[MES:…]` · 中间层 `[待现场确认:…]`\
+            \ · L4 `[规则:异常+工序]`\n\n## 输出结构\n\n```json\n{\n  \"d1_team\": { \"content\": \"从 mes_context 复制\" },\n  \"d2_problem\"\
+            : { \"product\", \"phenomenon\", \"discovery_process\", \"affected_qty\" },\n  \"d3_containment\": { \"title\"\
+            , \"items\" },\n  \"d4_root_cause\": { \"defect_phenomenon\", \"why_chain\": [{ \"why\", \"answer\" }] },\n  \"\
+            d5_corrective\": { \"items\": [\"【D4-L1】…\", \"...\"] },\n  \"d6_verification\": { \"criteria\": [\"【验D5-L1】…\"\
+            , \"...\"] },\n  \"d7_prevention\": { \"items\": [\"【防D5-L4】…\", \"...\"] },\n  \"d8_closure\": { \"confirmations\"\
+            : [\"【结案】…\", \"【表彰】…\", \"【沉淀】…\"] }\n}\n```\n\nd6 用 **criteria**，d8 用 **confirmations**；why_chain 每层只有 why +\
+            \ answer。\n"
+        - id: a1000001-0000-4000-8000-000000000002
+          role: user
+          text: '{{#1882000000010.llm_user_prompt#}}'
+        selected: false
+        structured_output_enabled: false
+        title: 生成 D4-D8
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 88
+      id: '1882000000004'
+      position:
+        x: 320
+        y: 60
+      positionAbsolute:
+        x: 320
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/parse_8d_json.py 全文替换本代码\ndef main(**kwargs):\n    return {\"report_json\"\
+          : \"\", \"message\": \"STUB: paste parse_8d_json.py\"}\n"
+        code_language: python3
+        outputs:
+          report_json:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+        selected: false
+        title: 解析 JSON
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000004'
+          - text
+          value_type: string
+          variable: llm_output
+        - value_selector:
+          - '1882000000003'
+          - mes_context
+          value_type: object
+          variable: mes_context
+        - value_selector:
+          - '1882000000007'
+          - d4_context
+          value_type: object
+          variable: d4_context
+        - value_selector:
+          - '1882000000011'
+          - agent_round
+          value_type: number
+          variable: agent_round
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 52
+      id: '1882000000005'
+      position:
+        x: 520
+        y: 60
+      positionAbsolute:
+        x: 520
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.2
+          mode: chat
+          name: gpt-4o
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: a1000001-0000-4000-8000-000000000010
+          role: system
+          text: "你是资深 PCB 制造品质总监，负责 **8D 报告专业评审**。你以 IATF 16949 / IPC 品质管理实践为准绳，对 D1–D8 全文做独立、严格、可审计的评分。\n\n## 评审原则\n\n1.\
+            \ **只评内容，不改内容**：依据给定 report_json 与 mes_context，不得臆造 MES 未提供的数据\n2. **PCB 行业语境**：工序（阻焊、蚀刻、电镀、AOI 等）、4M1E、Control\
+            \ Plan、ECN、LPA 等表述须专业\n3. **可追溯**：D2 现象与 MES/用户输入一致；D4 证据标注合理；D5→D6→D7→D8 逻辑链完整\n4. **务实落地**：措施须可执行、可验证，禁止空泛套话（如「加强管理」「全面开展」无具体动作）\n\
+            5. **只输出 JSON**，无 Markdown 包裹、无解释性前缀\n\n## D4 评审特别规则（PCB 8D 惯例，须遵守）\n\n1. **`[待现场确认:…]` 不扣 confidence**：中间层标注待核实项是\
+            \ 8D 定稿标准写法；只要 L1 有 `[MES:…]`、L4 有 `[规则:…]`，confidence 应 ≥7，**不得**因 L2/L3 含待现场确认而低于 7\n2. **L2 过程/设备原因 ≠ 需写「人为因素」**：L2\
+            \ 写点检、钻咀寿命、主轴/夹头、MES 计数等【机】【法】过程原因时，**不要求**补充「操作员是否执行 SOP」；禁止因「未排除人为因素」扣 reliability/logical_consistency\n3. **L3\
+            \ 与 L4 层级区分**：\n   - L3 = **执行层**（SOP/WI、点检表、MES 规则/锁机逻辑）\n   - L4 = **管理层**（PFMEA/Control Plan/CCP/ECN 横展）\n\
+            \   - 若报告已按此区分，**不得**判为「L3/L4 重叠」扣分\n4. **禁止要求编造确证数据**：不得因报告未提供 CPK、传感器周期等 MES 未给出的数值而大幅扣 D4 分\n\n## D1 团队评审规则\n\
+            \n- MES 未返回设备/IT 人员时，报告中「设备工程师（待指定）」「IT/MES协同（待指定）」等**职能角色占位**视为 completeness 合格，**不得**因此扣 completeness 低于 7\n\
+            - 客户/SQE 未在 D1 出现但 D3 已写客户通知，stakeholder_acceptance 应 ≥7\n\n## 评分维度（每节每项 0–10 整数，10=优秀）\n\n| 键名 | 维度 | 评审要点 |\n\
+            |------|------|----------|\n| `safety` | 安全性 | 人员/产品/环境/客户端风险是否识别并围堵 |\n| `reliability` | 可靠性 | 推断是否有据、5Why 是否站得住、是否过度臆测\
+            \ |\n| `feasibility` | 可行性 | 资源/周期/工艺窗口是否合理、能否在产线落地 |\n| `usability` | 可用性 | 表述清晰、工程师可直接照做、格式规范 |\n| `confidence`\
+            \ | 置信度 | MES/现场证据支撑程度，`[待现场确认]` 是否合理 |\n| `stakeholder_acceptance` | 多方认可 | 是否兼顾客户、生产、品质、工艺、设备多方诉求 |\n| `completeness`\
+            \ | 完整性 | 该节 8D 要素是否齐全（如 D3 围堵、D6 量化验收） |\n| `logical_consistency` | 逻辑一致性 | 与本报告其它章节是否前后一致、无矛盾 |\n\n## 章节权重（代码会复算总分，你须按此权重意识打分）\n\
+            \n| 章节 | 权重 | 说明 |\n|------|------|------|\n| d1_team | 5 | 团队覆盖 |\n| d2_problem | 8 | 问题界定 |\n| d3_containment\
+            \ | 10 | 24h 围堵 |\n| **d4_root_cause** | **25** | **根因核心** |\n| **d5_corrective** | **20** | **永久对策** |\n| **d6_verification**\
+            \ | **15** | **效果验证** |\n| d7_prevention | 10 | 预防再发 |\n| d8_closure | 7 | 结案表彰 |\n\n**合格线：加权总分 ≥ 85**（由代码节点根据你的各节维度分复算，你须在\
+            \ `summary.verdict` 中给出预判）\n\n## 输出 JSON 结构（字段名必须一致）\n\n```json\n{\n  \"sections\": {\n    \"d1_team\": {\n  \
+            \    \"dimensions\": {\n        \"safety\": 8, \"reliability\": 8, \"feasibility\": 9, \"usability\": 8,\n   \
+            \     \"confidence\": 7, \"stakeholder_acceptance\": 8, \"completeness\": 8, \"logical_consistency\": 8\n    \
+            \  },\n      \"highlights\": [\"亮点1\"],\n      \"issues\": [\"问题1\"],\n      \"suggestions\": [\"改进建议1\"]\n  \
+            \  },\n    \"d2_problem\": { \"...\": \"同上结构\" },\n    \"d3_containment\": { \"...\": \"同上结构\" },\n    \"d4_root_cause\"\
+            : { \"...\": \"同上结构\" },\n    \"d5_corrective\": { \"...\": \"同上结构\" },\n    \"d6_verification\": { \"...\": \"\
+            同上结构\" },\n    \"d7_prevention\": { \"...\": \"同上结构\" },\n    \"d8_closure\": { \"...\": \"同上结构\" }\n  },\n  \"\
+            cross_cutting\": {\n    \"d4_to_d8_chain\": 8,\n    \"mes_traceability\": 7,\n    \"pcb_industry_fit\": 9,\n \
+            \   \"notes\": \"跨章节整体评语（1–3句）\"\n  },\n  \"summary\": {\n    \"verdict\": \"合格或不合格\",\n    \"executive_summary\"\
+            : \"2–4句总评\",\n    \"critical_gaps\": [\"必须改进项\"],\n    \"priority_actions\": [\"优先行动项，按重要性排序\"]\n  }\n}\n```\n\
+            \n**硬性要求：**\n- `sections` 必须包含全部 8 个键\n- 每个 `dimensions` 必须包含全部 8 个维度键，值为 0–10 整数\n- D4 评分须重点检查：≥4 层 5Why、【人机料法环】前缀、证据标注、未编造控制回路/CPK\
+            \ 等；**适用上文「D4 评审特别规则」**\n- D5/D6 须检查与 D4 逐层对应（`【D4-Ln】` / `【验D5-Ln】`）\n- D1 评分适用上文「D1 团队评审规则」\n- 若发现严重安全问题或根因逻辑断裂，对应节\
+            \ `issues` 须明确写出，维度分应显著偏低\n"
+        - id: a1000001-0000-4000-8000-000000000011
+          role: user
+          text: '请对以下 **PCB 8D 报告（已定稿）** 做专业评审打分。
+
+
+            ## 输入信息
+
+
+            - **料号：** {{#1882000000001.part_no#}}
+
+            - **用户异常说明：** {{#1882000000001.abnormal_reason#}}
+
+
+            ## MES 上下文（用于核对可追溯性，勿超出此范围要求报告编造数据）
+
+
+            ```json
+
+            {{#1882000000003.mes_context_json#}}
+
+            ```
+
+
+            ## 8D 报告全文（定稿 JSON）
+
+
+            ```json
+
+            {{#1882000000005.report_json#}}
+
+            ```
+
+
+            ---
+
+
+            请按 System 要求输出 **纯 JSON** 评审结果：
+
+            1. 对 D1–D8 **每一节** 的 8 个维度分别打 0–10 分
+
+            2. 写出每节 highlights / issues / suggestions
+
+            3. 填写 cross_cutting 与 summary（含 verdict 预判）
+
+            4. 重点章节 **D4（权重25）、D5（20）、D6（15）** 须严格评审逻辑链与可落地性
+
+            '
+        selected: false
+        structured_output_enabled: false
+        title: LLM 专业评估
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 88
+      id: '1882000000008'
+      position:
+        x: 720
+        y: 60
+      positionAbsolute:
+        x: 720
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/parse_evaluation_json.py 全文替换本代码\ndef main(**kwargs):\n    return {\"evaluation_json\"\
+          : \"\", \"total_score\": \"\", \"qualified\": \"\", \"message\": \"STUB: paste parse_evaluation_json.py\"}\n"
+        code_language: python3
+        outputs:
+          evaluation_json:
+            children: null
+            type: string
+          total_score:
+            children: null
+            type: string
+          qualified:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+        selected: false
+        title: 解析评估 JSON
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000008'
+          - text
+          value_type: string
+          variable: llm_output
+        - value_selector:
+          - '1882000000005'
+          - report_json
+          value_type: string
+          variable: report_json
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 52
+      id: '1882000000009'
+      position:
+        x: 920
+        y: 60
+      positionAbsolute:
+        x: 920
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/prepare_revision_brief.py 全文替换本代码\ndef main(**kwargs):\n    return {\"\
+          revision_brief\": \"\", \"message\": \"STUB: paste prepare_revision_brief.py\"}\n"
+        code_language: python3
+        outputs:
+          revision_brief:
+            children: null
+            type: string
+          should_continue:
+            children: null
+            type: string
+          agent_round_next:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+        selected: false
+        title: prepare revision brief
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000009'
+          - evaluation_json
+          value_type: string
+          variable: evaluation_json
+        - value_selector:
+          - '1882000000009'
+          - total_score
+          value_type: string
+          variable: total_score
+        - value_selector:
+          - '1882000000009'
+          - qualified
+          value_type: string
+          variable: qualified
+        - value_selector:
+          - '1882000000011'
+          - agent_round
+          value_type: number
+          variable: agent_round
+        - value_selector:
+          - '1882000000001'
+          - max_agent_rounds
+          value_type: number
+          variable: max_agent_rounds
+        - value_selector:
+          - '1882000000005'
+          - report_json
+          value_type: string
+          variable: previous_report_json
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 52
+      id: '1882000000012'
+      position:
+        x: 1120
+        y: 60
+      positionAbsolute:
+        x: 1120
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/agent_update_loop_state.py 全文替换本代码\ndef main(**kwargs):\n    return {\"\
+          agent_round\": \"\", \"message\": \"STUB: paste agent_update_loop_state.py\"}\n"
+        code_language: python3
+        outputs:
+          agent_round:
+            children: null
+            type: string
+          revision_brief:
+            children: null
+            type: string
+          previous_report_json:
+            children: null
+            type: string
+          qualified:
+            children: null
+            type: string
+          report_json:
+            children: null
+            type: string
+          evaluation_json:
+            children: null
+            type: string
+          total_score:
+            children: null
+            type: string
+          parse_message:
+            children: null
+            type: string
+        selected: false
+        title: update loop state
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000005'
+          - report_json
+          value_type: string
+          variable: report_json
+        - value_selector:
+          - '1882000000009'
+          - evaluation_json
+          value_type: string
+          variable: evaluation_json
+        - value_selector:
+          - '1882000000009'
+          - total_score
+          value_type: string
+          variable: total_score
+        - value_selector:
+          - '1882000000009'
+          - qualified
+          value_type: string
+          variable: qualified
+        - value_selector:
+          - '1882000000005'
+          - message
+          value_type: string
+          variable: parse_message
+        - value_selector:
+          - '1882000000012'
+          - agent_round_next
+          value_type: string
+          variable: agent_round_next
+        - value_selector:
+          - '1882000000012'
+          - revision_brief
+          value_type: string
+          variable: revision_brief
+        - value_selector:
+          - '1882000000012'
+          - should_continue
+          value_type: string
+          variable: should_continue
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 52
+      id: '1882000000013'
+      position:
+        x: 1320
+        y: 60
+      positionAbsolute:
+        x: 1320
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - agent_round
+          variable_selector:
+          - '1882000000011'
+          - agent_round
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - revision_brief
+          variable_selector:
+          - '1882000000011'
+          - revision_brief
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - previous_report_json
+          variable_selector:
+          - '1882000000011'
+          - previous_report_json
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - qualified
+          variable_selector:
+          - '1882000000011'
+          - qualified
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - report_json
+          variable_selector:
+          - '1882000000011'
+          - report_json
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - evaluation_json
+          variable_selector:
+          - '1882000000011'
+          - evaluation_json
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - total_score
+          variable_selector:
+          - '1882000000011'
+          - total_score
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1882000000013'
+          - parse_message
+          variable_selector:
+          - '1882000000011'
+          - parse_message
+        selected: false
+        title: 写回 Loop 变量
+        type: assigner
+        version: '2'
+        desc: ''
+        isInLoop: true
+        loop_id: '1882000000011'
+      height: 88
+      id: '1882000000014'
+      position:
+        x: 1520
+        y: 60
+      positionAbsolute:
+        x: 1520
+        y: 60
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      parentId: '1882000000011'
+      extent: parent
+      zIndex: 1002
+    - data:
+        code: "# IMPORT STUB — 请粘贴 dify/code_nodes/finalize_agent_output.py 全文替换本代码\ndef main(**kwargs):\n    return {\"report_json\"\
+          : \"\", \"message\": \"STUB: paste finalize_agent_output.py\"}\n"
+        code_language: python3
+        outputs:
+          report_json:
+            children: null
+            type: string
+          message:
+            children: null
+            type: string
+          evaluation_json:
+            children: null
+            type: string
+          total_score:
+            children: null
+            type: string
+          qualified:
+            children: null
+            type: string
+          evaluation_message:
+            children: null
+            type: string
+          agent_iterations:
+            children: null
+            type: string
+        selected: false
+        title: finalize（仅合格出报告）
+        type: code
+        variables:
+        - value_selector:
+          - '1882000000011'
+          - qualified
+          value_type: string
+          variable: qualified
+        - value_selector:
+          - '1882000000011'
+          - report_json
+          value_type: string
+          variable: report_json
+        - value_selector:
+          - '1882000000011'
+          - total_score
+          value_type: string
+          variable: total_score
+        - value_selector:
+          - '1882000000011'
+          - evaluation_json
+          value_type: string
+          variable: evaluation_json
+        - value_selector:
+          - '1882000000011'
+          - parse_message
+          value_type: string
+          variable: parse_message
+        - value_selector:
+          - '1882000000011'
+          - agent_round
+          value_type: number
+          variable: agent_round
+        - value_selector:
+          - '1882000000001'
+          - max_agent_rounds
+          value_type: number
+          variable: max_agent_rounds
+        desc: ''
+      height: 52
+      id: '1882000000015'
+      position:
+        x: 3000
+        y: 280
+      positionAbsolute:
+        x: 3000
+        y: 280
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        outputs:
+        - variable: report_json
+          value_selector:
+          - '1882000000015'
+          - report_json
+        - variable: message
+          value_selector:
+          - '1882000000015'
+          - message
+        - variable: evaluation_json
+          value_selector:
+          - '1882000000015'
+          - evaluation_json
+        - variable: total_score
+          value_selector:
+          - '1882000000015'
+          - total_score
+        - variable: qualified
+          value_selector:
+          - '1882000000015'
+          - qualified
+        - variable: evaluation_message
+          value_selector:
+          - '1882000000015'
+          - evaluation_message
+        - variable: agent_iterations
+          value_selector:
+          - '1882000000015'
+          - agent_iterations
+        selected: false
+        title: 结束
+        type: end
+        desc: ''
+      height: 116
+      id: '1882000000006'
+      position:
+        x: 3300
+        y: 280
+      positionAbsolute:
+        x: 3300
+        y: 280
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+  viewport:
+    x: 0
+    y: 0
+    zoom: 1

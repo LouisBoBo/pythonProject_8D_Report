@@ -1,0 +1,21 @@
+# S734EZ079BB（15445A0)锣型曝边分析改善报告  2-9.pptx
+
+S734EZ079BB （ 15445A0 ）锣型分析 改善报告 核准 审核 制作 制作 日期 李勇 陈名吉 万雄风 2026-02-09
+APCB 10 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 3 ). 锣型定位曝边原因分析 ： 排查锣型资料：曝边位置正是锣型下刀位置（见下图）。 曝边位置 锣型下刀位置
+APCB 11 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 3 ). 锣型下刀曝边原因分析 ：  3.1 排查锣型参数：使用刀径 1.6mm 锣刀粗锣，下刀速 0.8m/min, 刀速较快，导致产品表皮曝边。 锣型下刀速
+APCB 12 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 3 ). 锣型下刀曝边原因分析 ：  3.2 下刀速度快 曝边原理： A 、 在 刀具切削的瞬间，板材局部受到了过大的、不均衡的力（冲击力、侧向拉力、振动），超过了 板材 FR4 的 承受极限，同时定位系统未能完全抑制此微 动 ，导致曝边 。   B 、 冲击力 大 ： 锣刀 在 接触板面的瞬间产生较大冲击，容易造成定位微滑移，并对板材产生向上 / 向侧的撕裂 力 ，导致曝边 。  C 、 与 主轴转速不匹配： 导致 刀 刃 切削负荷突变，振动 加大 ，导致曝边 。 D 、  解决方案：适当降低下刀速度，或采用螺旋下刀、斜线下刀方式，让刀具逐渐切入材料，减少冲击。
+APCB 13 D4.确认异常真因(Define the Root Cause) 4.2流出原因 (The root cause of outflow): IPQC 流出：成型后产品及边缘粘附板材粉尘，目视曝边现象与 粉尘相近，漏检流出 。 成品流出：功能测试曝边不影响产品使用功能，特采流出。   2.1 切片 确认 : 板材 FR4 表面爆边（深度： 268um ，距铜线 95um ） , 只有 L4 面爆边，其他位置正常。  2.2 排 查产工程资料： 4 层产品， L1 、 L2 、 L3 、 L4 层边缘都是基材 FR4 （绝缘层），无线路，不影产品使用功能。 2.3 功能测试 ：热应力、高温回流焊测试，切片确认爆边不扩散，不影产品使用功能。  2.4 定位 爆边只影产品外观（放大镜观察才明显，目视难发现），不影产品使用功能。
+APCB 14 D4.确认异常真因(Define the Root Cause) 分析总结： 1 、 爆边 根源：锣型 下刀 速 0.8m/min, 刀 速快 冲击力大 ， 导致产品表皮曝边。  2 、流出根源： 成型 后产品及边缘 粘附板材粉尘， IPQC 检验目视 曝边现象与 粉尘相近，漏检流出 。 
+APCB 15 D5.选择永久性对策(Choose and Verify Permanent Corrective Actions) 5.1 选择发生原因之永久性对策 (Choose permanent corrective actions for the root cause of occur): Owner: 王小军 Date :2026-02-09 1 、改善锣型下刀刀速：  由于 0.8m/min 降 为 0.7m/min ，预防曝边 。 改善前 改善后
+APCB 16 D5.选择永久性对策(Choose and Verify Permanent Corrective Actions) 5.2选择流出原因之永久性对策(Choose permanent corrective actions for the root cause of outflow): 1 、 IPQC 改善检验方式：首件产品清洗后才检验，预防不良流出。 2 、培训检验员：重点检验下刀位置，预防漏检。 Owner: 蔡志华 Date :2026-02-09
+APCB 17 D6.验证永久性对策(Validate Permanent Corrective Actions ) 6.1验证发生原因之永久性对策(Validate permanent corrective actions for the root cause of occur): Item 改善对策 导入日期 查核对策 是否实施 效果确认 1 改善锣型下刀刀速：  由于 0.8m/min 降为 0.7m/min ，预防曝边 2026-02-09 是 待新 周期产品 确认效果 Owner: 罗玉华 Date :2026-02-09
+APCB 18 D7.预防问题再发(Prevent Reoccurrence of the Problem) 7.预防问题再发(Prevent Reoccurrence of the Problem): Owner: 李勇 Date :2026-02-09 Item 改善对策 加入规范时间 附件 1 QA 根据 SOP 文件、改善对策稽核现场作业现场，全厂通报稽核不符合项，并对责任人绩效考核 2026-02-09
+Thank You !
+APCB 2 客户端反馈 Feedback Information 异常类别 (Defect Type): 1. □ 进料批退LRR 2. □ 生产线不良MDR 3. ▓ 客诉CCAR □ 其它Other: . 异常状况说明 (Problem Description): 锣型边缘定位轻微曝边 发生时间 (When): 2026-02-03 发生地点 (Where): 客户 IQC 反应人员 (Who): 采购/工单 单号 (PO/WO Number): 产品料号 (Product P/N.): S734EZ079BB 进货/工单 数量 (Incoming/WO Q'ty): 检查数量 (Sampling Q'ty): 6192 不良数量 (Defect Q'ty): 10set 不良率 (Failure Rate): 20% 不良照片 (Defect Photo):  反馈供应商处理窗口 (Vendor member): 竞陆电子 / 客服课 联系方式 (Contact method):
+APCB 3 D1. 建立解决问题小组 (Team Members) 姓名 Name 部门 Department 姓名 Name 部门 Department 于湘泽 品质经理 梁文召 工艺部经理 何少华 生产部经理 顾少军 品质部主管
+APCB 4 D2.异常状况描述(Description of problem) 客诉问题： 2/3 號 IQC 来料检验发现产品锣型边缘定位曝边 料号 ： S734EZ079BB （ 15445A0 ） 周期 ： 2529 出货數 ： 6192pcs 不良：每 set 产品定位曝边 不良现象：
+APCB 5 D3.建立短期对策(Interim Containment Actions) Owner: Date : OTC 客诉异常品处理记录表 反馈日期 ： 2026-02-03 异常描述： S734EZ079BB （ 15445A0 ） , 周期： 2529  , 出货數： 6192pcs, 不良：不良：每 set 产品定位曝边 供应商： ZL WIP 状态 料號 週期 數量 处理方式 处理进度 备注 APCB 仓库  /  /  /  /  /  / 进料检验 S734EZ079BB  2509  6192  沟通特采  已沟通  / 供应商 库存 S734EZ079BB  / 0  /  /  / 产线 S734EZ079BB  2529 2337  沟通特采  已沟通  / 客户端 已打件 /  /  /  /  /  / 未打件 /  /  /  /  /  / 在途 客户在途  /  /  /  /  /  / 供应商在途 /   /  /  /  /  /
+APCB 6 D3.建立短期对策(Interim Containment Actions) 3.1 影响批处理 (Confirm about Lot Exposure) 3.2 其他短期措施 (Other Interim Containment Actions ) 1). 确认 APCB 库存品状况 ： 库存 0 。 2). 确认APCB在制品状况 ： 在线 0 。 Owner: Date : 客户端库存品处理方式： 特采上线生产。
+APCB 7 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 小结：板边缘定位 FR4 表皮曝边发白。 1). 确认 不良现象 ：  1 、 L4 层位置：产品边角弧形位置定位爆边（图 1 ），切片确认板材 FR4 表面爆边（深度： 268um ，距铜线 95um ）。  2 、数量：每 set 有产品爆边现象。 图 1 切片爆边深度
+APCB 8 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2 ). 切片分析 ：  2.1 切片 样品 : 过了 3 次回流焊产品  （见下图） 。
+APCB 9 D4.确认异常真因(Define the Root Cause) 4.1 发生原因 (The root cause of occur): 2 ). 切片分析 ：  2.2 切片 结果 : 爆边深度 268um, 距板边铜线 95um （图 1 ） ; 爆边只是 L4 层表皮爆边（图 2 ），板中无爆边现象；爆边宽度 39-62um （图 3 ） ;

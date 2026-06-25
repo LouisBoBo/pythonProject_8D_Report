@@ -1,0 +1,104 @@
+# M47-409A-MA露铜不良分析改善报告.xlsx
+
+8D 改 善 报 告
+8D  Corrective Action Report
+客户名称
+customer  name | C31 | 产品型号(Part No) | M47-409A-MA | 交货日期
+(Delivery Date） | 2026-11-30 00:00:00
+交货数量(Del. QTY） | 29412PCS | 不良数量(Ng. QTY） | 1PCS | 投诉日期
+Complaint Date | 2026-02-25 00:00:00
+D1：小组成员（Team Members）
+成员Member | 职能Function | 成员Member | 职能Function | 成员Member | 职能Function
+何少华
+He Shaohua | 生产经理
+Product Manager | 于湘泽
+Yu Xiangze | 品质经理
+Quality Manager | 陈名吉
+Chen Mingji | 客服主管
+Customer Service Supervisor
+颉亚刚
+Xie Yagang | 防焊主管
+Solder Mask Supervisor | 蔡志华
+Cai Zhihua | 品质主管
+Quality Supervisor | 罗玉华
+Luo Yuhua | FQC主管
+FQC Supervisor
+D2:问题描述   （Problem escription） | 客户生产时发现 M47-409A-MA厂内料号：C31P04K14136A0）露铜，不良周期：2542，不良数量：1PCS.
+During customer production, exposed copper was found on part number M47-409A-MA (internal part number: C31P04K14136A0). Defect lot number: 2542. Defect quantity: 1 piece.
+图示（graphical representation） | 1.不良品图示。The defective picture
+D3:临时措施(Instant Actions) | 执行部门 Implement Dept | 执行日期Implement Date | 效果确认(effect confirmation)
+过程产品（WIP on process） | 无 
+N/A | 品质
+Quality | 2026-02-25 00:00:00 | 完成
+completed
+成品库存（Finished Parts in Stock） | 10500PCS 新周期产品 | 李勇
+Li Yong | 2026-02-25 00:00:00 | 完成
+completed
+客户处产品（Product in customer） | 1PCS报废处理 | 陈名吉
+Chen Mingji | 2026-02-25 00:00:00 | 完成
+completed
+其他（Other） | 在途无板
+N/A | 陈名吉
+Chen Mingji | 2026-02-25 00:00:00 | 完成
+completed
+D4:根本原因分析(Analyze the root cause)
+产生原因(produced Cause)
+1：从客户反馈不良图片来看：露铜位置呈现不规则状，且露铜位置中间位置局部有油墨，在丝印锡膏下面有发白位置，初步判定丝印过程中异物粘附在油墨上所致。
+Based on the images of customer feedback regarding the defect: the exposed copper area appears irregular, with localized ink in the middle of the exposed copper area, and there is a whitish area underneath the screen-printed solder paste. It is preliminarily determined that this was caused by foreign matter adhering to the ink during the screen printing process.
+
+
+
+
+
+
+
+2：现场对防焊生产流程调查确认分析：
+A:阻焊丝印前，丝印员未检查和清洁台面上的油渣、异物，直接使用，使丝印过程中异物反粘在板面线路上。
+2: On-site investigation and analysis of the solder mask production process confirmed:
+A: Before solder mask screen printing, the operator did not inspect and clean the oil residue and foreign matter on the stage, and used it directly. As a result, foreign matter adhered to the board's circuitry during the screen printing process.
+B:阻焊丝印现场稽查，发现个别丝印机台未清洁干净，丝印台面上有干油渣和杂物粘附，当在网版下落丝印过程中，产生静电将异物吸附网框边上，丝印后将板子取出时异物会掉在油墨中。
+B: During an on-site inspection of the solder mask screen printing process, it was found that individual screen printing machines were not cleaned thoroughly, with dry oil residue and debris adhering to the printing stage. When the screen mesh descended during the printing process, static electricity caused foreign matter to adhere to the edge of the screen frame. When the board was removed after printing, the foreign matter would fall into the ink.
+C:阻焊丝印使用的网版，网框边均有按照要求彻底清洗干净，且在架网前丝印员会自检网框确保干净后才使用，可排除网框未清洗干净所致。
+C: The screens used for solder mask printing have the screen frames thoroughly cleaned as required. Moreover, before mounting the screen, the operator conducts a self-inspection of the screen frame to ensure it is clean before use. Therefore, the possibility of the issue being caused by unclean screen frames can be ruled out.
+
+
+
+
+
+
+
+D:阻焊丝印前向网版上添加油墨后，均有及时将油墨的盖子盖好，确保油墨封密完好，可以排除油墨内有杂物所致。
+D: After adding ink to the screen during the solder mask printing process, the ink lid is promptly closed to ensure the ink is properly sealed. Therefore, the possibility of contamination caused by debris inside the ink can be ruled out.
+流出原因（outflow of cause)
+经过AVI机模拟检验发现我司AVI机完全可以检出此不良，经调查员工在AVI机检验后进行复判， AVI检修画面停留时间设定太短，使检修员翻看检修画面太快，对个别不良未及时拦截
+Through simulation tests conducted with the AVI (Automated Visual Inspection) machine, it was found that our AVI machine is fully capable of detecting this defect. Investigation revealed that after the AVI inspection, during the re-evaluation process by operators, the dwell time for the AVI review screen was set too short. This caused operators to flip through the review images too quickly, resulting in certain defects not being promptly identified and intercepted.
+D5:纠正措施(orrective Action) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认
+(effect confirmation)
+修订《阻焊丝印操作指引》文件，将在丝印前需检查丝印机台面是否清洁干净要求加入SOP中，便于操作员按照要求作业。
+Revise the "Solder Mask Screen Printing Operating Instructions" document by adding the requirement to check whether the screen printing machine stage is clean before printing to the SOP, facilitating operators to work in accordance with the requirements. | FQC | 2026-02-26 00:00:00 | 有效
+effective
+D6:预防措施:(Prevention Actions) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认
+(effect confirmation)
+立即对所有丝印机台进行彻底清洁，并要求丝印员严格按照SOP要求，每班对机身、机台面及周边环境清洁一次，同时，在丝印前需检查台面干净后才能开工生产，避免丝印机台面有杂物反粘在板面线路上。
+Immediately carry out a thorough cleaning of all screen printing machines, and require operators to strictly follow SOP requirements by cleaning the machine body, stage, and surrounding environment once per shift. Additionally, before starting production, operators must check that the stage is clean to prevent debris on the screen printing machine stage from adhering to the board's circuitry.
+
+
+
+
+
+
+
+2：修订《阻焊丝印操作指引》文件，将在丝印前需检查丝印机台面是否清洁干净要求加入SOP中，便于操作员按照要求作业。
+Revise the "Solder Mask Screen Printing Operating Instructions" document by adding the requirement to check whether the screen printing machine stage is clean before printing to the SOP, facilitating operators to work in accordance with the requirements. | 防焊 | 2026-02-26 00:00:00 | 有效
+effective
+立即要求FQC检板工序，AVI检修画面停留时间由原来设定0.3秒，更改未0.6秒，延长检修画面停留时间，便于对所有不良有效拦截。
+Immediately require the FQC board inspection process to change the dwell time of the AVI review screen from the original setting of 0.3 seconds to 0.6 seconds. Extend the dwell time of the review screen to facilitate effective interception of all defects.
+D7:水平展开及标准化（Similar disposal and standardization) | 责任部门(Implement Dept) | 执行日期  (Implement Date) | 效果确认
+(effect confirmation)
+FQC水平展开检验16235、16719、19524等料号,未发现有垃圾露铜不良问题。
+FQC conducted horizontal inspections on part numbers 16235, 16719, 19524, etc., and found no defects related to debris-induced exposed copper. | FQC | 2026-02-26 00:00:00 | 有效
+effective
+D8.验证完成(Verify and Congratulation)
+关闭日期 (Close Date)
+验证人(verifier)
+制作(Prepared By) | 陈名吉 | 审核(Checked By) | 李勇 | 批准(Approved By) | 于湘泽
