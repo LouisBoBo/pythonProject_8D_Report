@@ -114,9 +114,13 @@
 | 设备工程师 | 异常含钉床/压伤/PIN/治具等时，后端 `fetch_d1_team(abnormal_reason=…)` 查 `TBL_SYS_ROLE` 补入；parse 侧 `_ensure_d1_device_member` 兜底 |
 | 禁止占位 | 不使用「待现场确认」假姓名（评估扣分） |
 
-### D3 临时措施规则（`parse_data_bundle.py`）
+### D3 临时措施规则（`d3_containment_builder.py` · 共享）
 
-措施**可叠加**（非互斥）：
+**唯一逻辑源：** `d3_containment_builder.py`，由 `parse_data_bundle` / `build_d4_context` / `parse_8d_json` 共用；Dify 粘贴版经 `scripts/build_dify_workflow_yaml.py` 内联。
+
+**定稿：** `parse_8d_json` 首轮以 `mes_context.d3_containment` 为准；`_ensure_mes_d3_complete` 补 WIP 分条与出货/客户尾条；最终输出 **`1.` … `n.` 编号**（最多 8 条有 WIP 时）。
+
+措施**可叠加**（非互斥，按 MES 信号动态组合，非按料号写死）：
 
 | MES 信号 | 条件 | 措施 |
 |----------|------|------|
@@ -136,15 +140,16 @@
 - 仅有主责 → `暂停该料号{主责}工序生产`
 - 仅有 WIP → `暂停该料号{WIP工序列表}工序生产`
 
-**测试料号（MES 真实数据 30+ 条）：** 见 [`docs/8D批量测试用例.md`](../../docs/8D批量测试用例.md)
+**D3 Golden 回归（改 builder 后）：** 见 [`docs/D3围堵专项复盘.md`](../../docs/D3围堵专项复盘.md) §4。
 
-| 料号 | 场景 |
-|------|------|
-| `P04K02310A2` | 主测例：钉床压伤，WIP+同量出货（已评 90.4） |
-| `A36P04K18871A0` | 只出库（无 WIP），PAD位偏移 |
-| `B60P04L11714A0` | WIP+大出货，过孔掉油 |
-| `B62P04I17400A0` | 树脂塞孔，超大出货量 |
-| `C10P04R17920A0` | 超大批量显影不净（10374PNL） |
+| 料号 | 场景 | 复验得分 |
+|------|------|----------|
+| `P04K02310A2` | WIP + 同量出货（7 条） | 90.0 |
+| `B60P04L11714A0` | WIP + 大出货（7 条） | 90.0 |
+| `A36P04K18871A0` | 无 WIP，出货 324 | 89.6 |
+| `A36P04K15500A0` | 无 WIP，出货 576 | 90.0 |
+| `B65P08T11733A0` | 出货登记为空 | 90.0 |
+| `B16P02L17968A0` | 超大出货 18076 | 90.3 |
 
 ---
 
@@ -165,7 +170,7 @@
 | `report_skeleton_json` | **string** | → **LLM Prompt**（8D 骨架，润色基准） |
 | `message` | string | 成功 / 警告 |
 
-规则唯一源文件：**`dify/rules/d4_defect_rules.yaml`**（当前 **v1.9.3**）
+规则唯一源文件：**`dify/rules/d4_defect_rules.yaml`**（当前 **v1.9.5**）
 
 | 场景 | 规则来源 |
 |------|----------|
@@ -176,14 +181,13 @@
 
 | 优先级 | 操作 |
 |--------|------|
-| 必做 | 粘贴 `build_d4_context.dify.py` → build_d4_context 节点 |
-| 必做 | 粘贴 `parse_8d_json.py` → parse 8d 节点 |
+| 必做 | 粘贴 `parse_data_bundle.dify.py` · `build_d4_context.dify.py` · `parse_8d_json.dify.py` |
 | 必做 | LLM Prompt 绑定 `report_skeleton_json`（见 [`dify/prompts/generate_all.md`](../prompts/generate_all.md)） |
 | 必做 | **发布** workflow |
 | 可选 | 全量导入 `dify/workflows/8d_report_generator.yml` |
-| 可选 | 更新 `parse_data_bundle.py`、评估/润色 Prompt |
+| 可选 | 更新评估/润色 Prompt |
 
-改 YAML 后务必：`python3 scripts/build_dify_workflow_yaml.py`
+改 YAML 或 `d3_containment_builder.py` 后务必：`python3 scripts/build_dify_workflow_yaml.py`
 
 **一期案例库（FastAPI 路径）：** `GET /mes/data-bundle` 含 `similar_cases`；Dify SQL 路径暂无此字段。
 
@@ -208,7 +212,7 @@
 
 **定稿后处理（模板+润色模式）：**
 
-1. D1/D2/D3 以 `mes_context` 为准覆盖 LLM
+1. D1/D2/D3 以 `mes_context` 为准覆盖 LLM（D3 含编号、最多 8 条、出货/客户补尾）
 2. **D4：** `_apply_polish_mode` 合并 skeleton + LLM 润色 → 质量门禁 → 4M1E 前缀 → 证据标注
 3. **D5–D8：** 优先 `report_skeleton`；D5 优先规则 `d5_hints`；D7 对 `forbidden_terms` 跨域污染回退 skeleton
 4. **D6：** 与 D5 逐条对应，`【验D5-Ln】`

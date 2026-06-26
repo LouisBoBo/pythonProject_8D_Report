@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -30,8 +31,10 @@ SYSTEM_PROMPT = (ROOT / "dify/prompts/system_pcb_8d.md").read_text(encoding="utf
 EVAL_SYSTEM_PROMPT = (ROOT / "dify/prompts/system_evaluate_8d.md").read_text(encoding="utf-8")
 EVAL_USER_PROMPT = (ROOT / "dify/prompts/evaluate_report.md").read_text(encoding="utf-8")
 PARSE_BUNDLE_CODE = (ROOT / "dify/code_nodes/parse_data_bundle.py").read_text(encoding="utf-8")
+RESOLVE_PROCESS_CODE = (ROOT / "dify/code_nodes/resolve_process.py").read_text(encoding="utf-8")
 BUILD_D4_CODE = (ROOT / "dify/code_nodes/build_d4_context.py").read_text(encoding="utf-8")
 PARSE_CODE = (ROOT / "dify/code_nodes/parse_8d_json.py").read_text(encoding="utf-8")
+D3_CONTAINMENT_CODE = (ROOT / "dify/code_nodes/d3_containment_builder.py").read_text(encoding="utf-8")
 PARSE_EVAL_CODE = (ROOT / "dify/code_nodes/parse_evaluation_json.py").read_text(encoding="utf-8")
 COMPOSE_PROMPT_CODE = (ROOT / "dify/code_nodes/compose_llm_prompt.py").read_text(encoding="utf-8")
 PREP_REVISION_CODE = (ROOT / "dify/code_nodes/prepare_revision_brief.py").read_text(encoding="utf-8")
@@ -303,6 +306,212 @@ def _load_rules_pack_for_embed() -> dict:
     raise RuntimeError("生成 Dify YAML 需要 PyYAML：pip install pyyaml")
 
 
+def _inline_resolve_process_body() -> str:
+    """内联用：去掉 resolve_process 的 docstring、future import 及与主文件重复的 import。"""
+    body = _strip_module_docstring(RESOLVE_PROCESS_CODE).strip()
+    body = re.sub(r"^from __future__ import annotations\s*\n", "", body, count=1, flags=re.MULTILINE)
+    for pat in (
+        r"^import re\s*\n",
+        r"^from pathlib import Path\s*\n",
+        r"^from typing import Any\s*\n",
+    ):
+        body = re.sub(pat, "", body, flags=re.MULTILINE)
+    # 避免与 parse_data_bundle._g(dict) / d3._ctx_g 同名冲突
+    body = re.sub(r"\bdef _g\(", "def _rp_g(", body, count=1)
+    body = re.sub(r"\b_g\(", "_rp_g(", body)
+    return body.strip() + "\n\n"
+
+
+def _module_header_imports(source: str) -> set[str]:
+    """仅统计模块顶部的 import（不含函数内 lazy import）。"""
+    found: set[str] = set()
+    past_future = False
+    for line in source.splitlines():
+        s = line.strip()
+        if s.startswith("from __future__"):
+            past_future = True
+            continue
+        if not past_future:
+            continue
+        if s.startswith("import ") or s.startswith("from "):
+            found.add(s)
+        elif s and not s.startswith('"""') and not s.startswith("'''") and not s.startswith("#"):
+            break
+    return found
+
+
+def _ensure_dify_stdlib_imports(source: str) -> str:
+    """Dify 粘贴版：内联 resolve 后仍须在模块顶部保留 Path / Any。"""
+    header = _module_header_imports(source)
+    has_path = "from pathlib import Path" in header
+    has_any = "from typing import Any" in header
+    if has_path and has_any:
+        return source
+
+    lines = source.splitlines()
+    insert_idx = 0
+    for i, line in enumerate(lines):
+        if line.startswith("import ") or line.startswith("from "):
+            insert_idx = i + 1
+        elif insert_idx > 0 and line.strip() and not line.startswith("#"):
+            break
+    extras: list[str] = []
+    if not has_path:
+        extras.append("from pathlib import Path")
+    if not has_any:
+        extras.append("from typing import Any")
+    if not extras:
+        return source
+    new_lines = lines[:insert_idx] + extras + lines[insert_idx:]
+    return "\n".join(new_lines) + ("\n" if source.endswith("\n") else "")
+
+
+def _merge_resolve_process(py_source: str, *, insert_marker: str = "D1_INTRO = ") -> str:
+    """Dify 单文件节点：内联 resolve_process.py，去掉外部 import。"""
+    resolve_body = _inline_resolve_process_body()
+    merged = py_source
+    merged = re.sub(
+        r"\nimport sys\n"
+        r"(?=from pathlib import Path\n)",
+        "\n",
+        merged,
+        count=1,
+    )
+    merged = re.sub(
+        r"\ntry:\n    from resolve_process import apply_process_resolution, is_valid_process\n"
+        r"except ImportError:.*?# type: ignore\[no-redef\]\n",
+        "\n",
+        merged,
+        count=1,
+        flags=re.DOTALL,
+    )
+    merged = re.sub(
+        r"\nfrom resolve_process import apply_process_resolution[^\n]*\n",
+        "\n",
+        merged,
+        count=1,
+    )
+    merged = re.sub(
+        r"    apply_process_resolution\(\n        ctx,\n        _g\(ctx\.get\(\"abnormal_reason\"\)\) or _g\(ctx\.get\(\"problem_desc\"\)\),\n    \)\n\n",
+        "    apply_process_resolution(\n        ctx,\n        _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"problem_desc\")),\n    )\n\n",
+        merged,
+        count=1,
+    )
+    merged = re.sub(
+        r"    try:\n        from resolve_process import apply_process_resolution\n\n"
+        r"        abnormal = _g\(ctx\.get\(\"abnormal_reason\"\)\) or _g\(ctx\.get\(\"problem_desc\"\)\)\n"
+        r"        apply_process_resolution\(ctx, abnormal\)\n    except ImportError:\n        ctx = mes_context or \{\}\n\n",
+        "    apply_process_resolution(\n        ctx,\n        _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"problem_desc\")),\n    )\n\n",
+        merged,
+        count=1,
+    )
+    if insert_marker not in merged:
+        raise RuntimeError(f"无法内联 resolve_process：缺少标记 {insert_marker!r}")
+    idx = merged.find(insert_marker)
+    merged = merged[:idx] + resolve_body + merged[idx:]
+    return _ensure_dify_stdlib_imports(merged)
+
+
+def _inline_d3_containment_builder_body() -> str:
+    body = _strip_module_docstring(D3_CONTAINMENT_CODE)
+    body = re.sub(r"from __future__ import annotations\n\n?", "", body, count=1)
+    return body
+
+
+def _strip_d3_containment_imports(py_source: str) -> str:
+    merged = py_source
+    merged = re.sub(
+        r"try:\n    from d3_containment_builder import rebuild_d2_d3_sections\nexcept ImportError:\n    pass\n\n?",
+        "",
+        merged,
+        count=1,
+    )
+    merged = re.sub(
+        r"try:\n    from d3_containment_builder import d3_needs_rebuild, rebuild_d2_d3_sections\nexcept ImportError:\n    pass\n\n?",
+        "",
+        merged,
+        count=1,
+    )
+    merged = re.sub(
+        r"try:\n    from d3_containment_builder import \([\s\S]*?\)\nexcept ImportError:\n    pass\n\n?",
+        "",
+        merged,
+        count=1,
+    )
+    merged = re.sub(
+        r"from d3_containment_builder import \([\s\S]*?\)\n",
+        "",
+        merged,
+        count=1,
+    )
+    merged = re.sub(r"from d3_containment_builder import[^\n]+\n", "", merged)
+    return merged
+
+
+def _merge_d3_containment_builder(py_source: str, *, insert_marker: str) -> str:
+    body = _inline_d3_containment_builder_body()
+    merged = _strip_d3_containment_imports(py_source)
+    if insert_marker not in merged:
+        raise RuntimeError(f"无法内联 d3_containment_builder：缺少标记 {insert_marker!r}")
+    idx = merged.find(insert_marker)
+    return merged[:idx] + body + "\n\n" + merged[idx:]
+
+
+def _validate_dify_paste_py(path: Path, *, require_pathlib: bool = True) -> None:
+    """生成后校验：语法 + 关键符号存在。"""
+    text = path.read_text(encoding="utf-8")
+    if text.count("from __future__ import annotations") != 1:
+        raise RuntimeError(f"{path.name}: from __future__ 必须恰好出现 1 次")
+    if "resolve_process import" in text:
+        raise RuntimeError(f"{path.name}: 仍含 resolve_process 外部 import")
+    header = _module_header_imports(text)
+    if "from typing import Any" not in header:
+        raise RuntimeError(f"{path.name}: 模块顶部缺少 from typing import Any")
+    if require_pathlib and "from pathlib import Path" not in header:
+        raise RuntimeError(f"{path.name}: 模块顶部缺少 from pathlib import Path")
+    if "def apply_process_resolution" not in text:
+        raise RuntimeError(f"{path.name}: 缺少 apply_process_resolution")
+    if "def rebuild_d2_d3_sections" not in text:
+        raise RuntimeError(f"{path.name}: 缺少 rebuild_d2_d3_sections")
+    if "d3_containment_builder import" in text:
+        raise RuntimeError(f"{path.name}: 仍含 d3_containment_builder 外部 import")
+    # parse_data_bundle 粘贴版：resolve 用 _rp_g，bundle 用 _g，不可互相覆盖
+    if path.name == "parse_data_bundle.dify.py":
+        if "def _rp_g(" not in text or "def _ctx_g(" not in text:
+            raise RuntimeError(f"{path.name}: 缺少 _rp_g / _ctx_g（工序解析可能被覆盖）")
+    compile(text, str(path), "exec")
+
+
+def _validate_parse_8d_paste_py(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    if text.count("from __future__ import annotations") != 1:
+        raise RuntimeError(f"{path.name}: from __future__ 必须恰好出现 1 次")
+    if "MAX_D3_ITEMS = 8" not in text:
+        raise RuntimeError(f"{path.name}: 缺少 MAX_D3_ITEMS")
+    if "def rebuild_d2_d3_sections" not in text:
+        raise RuntimeError(f"{path.name}: 缺少 rebuild_d2_d3_sections")
+    if "d3_containment_builder import" in text:
+        raise RuntimeError(f"{path.name}: 仍含 d3_containment_builder 外部 import")
+    compile(text, str(path), "exec")
+
+
+def _compose_parse_bundle_code(*, keep_docstring: bool = False) -> str:
+    body = PARSE_BUNDLE_CODE if keep_docstring else _strip_module_docstring(PARSE_BUNDLE_CODE)
+    body = _merge_resolve_process(body)
+    return _merge_d3_containment_builder(body, insert_marker="def _parse_json")
+
+
+def _write_parse_dify_paste_file(injected_code: str) -> Path:
+    out = ROOT / "dify/code_nodes/parse_data_bundle.dify.py"
+    banner = (
+        "# AUTO-GENERATED — 勿手改。运行: python3 scripts/build_dify_workflow_yaml.py\n"
+        "# 用法：复制本文件全部内容 → Dify 节点「parse_data_bundle / 解析 data-bundle」\n\n"
+    )
+    out.write_text(banner + injected_code.lstrip(), encoding="utf-8")
+    _validate_dify_paste_py(out, require_pathlib=False)
+    return out
+
+
 def _inject_embedded_rules(py_source: str) -> str:
     pack = _load_rules_pack_for_embed()
     import json
@@ -316,7 +525,15 @@ def _inject_embedded_rules(py_source: str) -> str:
 
 def _compose_build_d4_code(*, keep_docstring: bool = False) -> str:
     body = BUILD_D4_CODE if keep_docstring else _strip_module_docstring(BUILD_D4_CODE)
-    return _inject_embedded_rules(body)
+    body = _merge_resolve_process(body, insert_marker="_EMBEDDED_RULES_PACK")
+    body = _inject_embedded_rules(body)
+    return _merge_d3_containment_builder(body, insert_marker="def _refresh_mes_d2_d3")
+
+
+def _compose_parse_8d_code(*, keep_docstring: bool = False) -> str:
+    body = PARSE_CODE if keep_docstring else _strip_module_docstring(PARSE_CODE)
+    body = _merge_resolve_process(body, insert_marker="MAX_ITEMS = 5")
+    return _merge_d3_containment_builder(body, insert_marker="def _ensure_mes_d3_complete")
 
 
 def _write_dify_paste_file(injected_code: str) -> Path:
@@ -327,6 +544,18 @@ def _write_dify_paste_file(injected_code: str) -> Path:
         "# 规则源：dify/rules/d4_defect_rules.yaml\n\n"
     )
     out.write_text(banner + injected_code.lstrip(), encoding="utf-8")
+    _validate_dify_paste_py(out)
+    return out
+
+
+def _write_parse_8d_dify_paste_file(injected_code: str) -> Path:
+    out = ROOT / "dify/code_nodes/parse_8d_json.dify.py"
+    banner = (
+        "# AUTO-GENERATED — 勿手改。运行: python3 scripts/build_dify_workflow_yaml.py\n"
+        "# 用法：复制本文件全部内容 → Dify 节点「parse_8d_json / 解析 8D JSON」\n\n"
+    )
+    out.write_text(banner + injected_code.lstrip(), encoding="utf-8")
+    _validate_parse_8d_paste_py(out)
     return out
 
 
@@ -491,9 +720,12 @@ def _load_codes(*, slim: bool = False) -> dict[str, str]:
             "finalize": _stub_code("finalize_agent_output.py", {"report_json": "string"}),
         }
     build_d4_code = _compose_build_d4_code(keep_docstring=False)
+    parse_bundle_code = _compose_parse_bundle_code(keep_docstring=False)
     _write_dify_paste_file(_compose_build_d4_code(keep_docstring=True))
+    _write_parse_dify_paste_file(_compose_parse_bundle_code(keep_docstring=True))
+    _write_parse_8d_dify_paste_file(_compose_parse_8d_code(keep_docstring=True))
     return {
-        "parse_bundle": _strip_module_docstring(PARSE_BUNDLE_CODE),
+        "parse_bundle": parse_bundle_code,
         "build_d4": build_d4_code,
         "parse": _strip_module_docstring(PARSE_CODE),
         "parse_eval": _strip_module_docstring(PARSE_EVAL_CODE),
@@ -1093,11 +1325,13 @@ def main() -> None:
     linear_path.write_text(linear, encoding="utf-8")
     loop_path.write_text(loop, encoding="utf-8")
     paste = ROOT / "dify/code_nodes/build_d4_context.dify.py"
+    parse_paste = ROOT / "dify/code_nodes/parse_8d_json.dify.py"
     print(f"Wrote {import_path} ({len(import_yaml)} bytes)       ← ★ 导入这个")
     print(f"Wrote {linear_path} ({len(linear)} bytes)            ← 单轮全量（含 agent 入参）")
     print(f"Wrote {loop_import_path} ({len(loop_import_yaml)} bytes)  ← Loop 骨架导入（粘贴代码后对照绑定单）")
     print(f"Wrote {loop_path} ({len(loop)} bytes)                ← Loop 全量 DSL（对照绑定，勿盲目全量导入）")
     print(f"Wrote {paste} ({paste.stat().st_size} bytes)")
+    print(f"Wrote {parse_paste} ({parse_paste.stat().st_size} bytes)  ← parse_8d_json 粘贴")
 
 
 if __name__ == "__main__":

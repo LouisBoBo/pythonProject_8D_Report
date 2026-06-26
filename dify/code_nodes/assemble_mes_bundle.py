@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -195,10 +196,13 @@ def _pick_primary(complaints: list[dict], abnormal_reason: str) -> dict | None:
         score = 0
         desc = _g(c, "problem_desc").lower()
         if reason_lower and reason_lower in desc:
-            score += 10
-        for token in reason_lower.split():
+            score += 12
+        for token in re.split(r"[/、，,\s]+", reason_lower):
             if len(token) >= 2 and token in desc:
-                score += 2
+                score += 3
+        proc = _g(c, "occurrence_process") or _g(c, "excep_process") or _g(c, "duty_process")
+        if proc and proc in (abnormal_reason or ""):
+            score += 8
         if _g(c, "complaint_date"):
             score += 1
         scored.append((score, c))
@@ -223,6 +227,7 @@ def _to_primary_complaint(row: dict) -> dict:
         "outflow_process": _g(row, "outflow_process"),
         "problem_desc": _g(row, "problem_desc"),
         "complaint_date": _g(row, "complaint_date"),
+        "occurrence_lot": _g(row, "occurrence_lot"),
         "responsible_unit": _g(row, "responsible_person"),
         "product_stage": _g(row, "product_stage"),
     }
@@ -259,7 +264,9 @@ def _defect_stats(complaints: list[dict], primary: dict | None) -> dict:
     return {
         "avg_defect_rate": f"{avg:.2f}%",
         "total_defect_qty": str(int(total)) if total else "",
-        "recent_process": _g(complaints[0], "occurrence_process") or _g(complaints[0], "duty_process"),
+        "recent_process": _g(primary, "occurrence_process") or _g(primary, "excep_process") or _g(primary, "duty_process")
+        if primary
+        else (_g(complaints[0], "occurrence_process") or _g(complaints[0], "duty_process")),
         "complaint_count": len(complaints),
     }
 
@@ -443,6 +450,7 @@ def main(
             "TBL_QM_CC_EXCEPTION",
             "TBL_BD_ITEM",
             "TBL_SFC_WIP",
+            "TBL_SFC_WS_LOG",
             "TBL_SYS_USER",
             "VW_MI_PROCESS_GENERAL",
             "Dify-SQL",

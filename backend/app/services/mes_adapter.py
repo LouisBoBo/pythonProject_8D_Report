@@ -1274,10 +1274,13 @@ class MesAdapter:
             score = 0
             desc = (c.problem_desc or "").lower()
             if reason_lower and reason_lower in desc:
-                score += 10
-            for token in reason_lower.split():
+                score += 12
+            for token in re.split(r"[/、，,\s]+", reason_lower):
                 if len(token) >= 2 and token in desc:
-                    score += 2
+                    score += 3
+            proc = c.occurrence_process or c.excep_process or c.duty_process or ""
+            if proc and proc in abnormal_reason:
+                score += 8
             if c.complaint_date:
                 score += 1
             scored.append((score, c))
@@ -1339,7 +1342,11 @@ class MesAdapter:
         qtys = [c.defect_quantity for c in complaints if c.defect_quantity is not None]
         avg_rate = sum(rates) / len(rates) if rates else 0.0
         total_qty = sum(qtys) if qtys else 0
-        recent = complaints[0].occurrence_process if complaints else ""
+        recent = ""
+        if primary:
+            recent = primary.occurrence_process or primary.excep_process or primary.duty_process or ""
+        if not recent and complaints:
+            recent = complaints[0].occurrence_process or ""
         return MesDefectStats(
             avg_defect_rate=f"{avg_rate:.2f}%",
             total_defect_qty=str(int(total_qty)) if total_qty else "",

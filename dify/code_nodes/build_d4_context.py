@@ -19,6 +19,13 @@ import re
 from pathlib import Path
 from typing import Any
 
+from resolve_process import apply_process_resolution, patch_d2_d3_with_process
+
+try:
+    from d3_containment_builder import rebuild_d2_d3_sections
+except ImportError:
+    pass
+
 # 由 scripts/build_dify_workflow_yaml.py 生成 DSL 时注入（Dify 沙箱无 rules 文件时使用）
 _EMBEDDED_RULES_PACK: dict[str, Any] | None = None
 
@@ -647,7 +654,12 @@ def _build_analysis_anchors(
 
 def build_d4_brief(mes_context: dict[str, Any], rules_payload: Any = None) -> dict[str, Any]:
     """从 mes_context 构建 D4 brief（FastAPI / 单测可调用）。"""
-    ctx = mes_context or {}
+    ctx = dict(mes_context or {})
+    apply_process_resolution(
+        ctx,
+        _g(ctx.get("abnormal_reason")) or _g(ctx.get("problem_desc")),
+    )
+
     part_no = _g(ctx.get("part_no"))
     abnormal = _g(ctx.get("abnormal_reason")) or _g(ctx.get("problem_desc"))
     defect_type = _g(ctx.get("defect_type"))
@@ -847,6 +859,21 @@ def _fail(message: str) -> dict[str, Any]:
     }
 
 
+def _refresh_mes_d2_d3(ctx: dict[str, Any], part_no: str, abnormal: str) -> None:
+    """parse 节点 D2/D3 与 build_d4 工序解析不一致时，以规则结果为准重建或修正。"""
+    rebuild_fn = globals().get("rebuild_d2_d3_sections")
+    if rebuild_fn is None:
+        patch_d2_d3_with_process(ctx, part_no, abnormal)
+        return
+    rebuild_fn(
+        ctx,
+        part_no,
+        abnormal,
+        apply_process_resolution=apply_process_resolution,
+        patch_d2_d3_with_process=patch_d2_d3_with_process,
+    )
+
+
 def main(
     mes_context: Any = None,
     part_no: str = "",
@@ -866,7 +893,10 @@ def main(
     if not _g(ctx.get("abnormal_reason")) and not _g(ctx.get("problem_desc")):
         return _fail("缺少异常说明 abnormal_reason")
 
+    part = _g(ctx.get("part_no"))
+    abnormal = _g(ctx.get("abnormal_reason")) or _g(ctx.get("problem_desc"))
     brief = build_d4_brief(ctx)
+    _refresh_mes_d2_d3(ctx, part, abnormal)
     skeleton = build_report_skeleton(ctx, brief)
     d4_context = {**brief, "report_skeleton": skeleton}
     warnings: list[str] = []

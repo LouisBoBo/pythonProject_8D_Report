@@ -22,7 +22,19 @@ import json
 import re
 from typing import Any
 
+try:
+    from d3_containment_builder import (
+        append_d3_shipment_and_notify,
+        d3_needs_rebuild,
+        format_d3_items_numbered,
+        rebuild_d2_d3_sections,
+        strip_d3_item_number,
+    )
+except ImportError:
+    pass
+
 MAX_ITEMS = 5
+MAX_D3_ITEMS = 8
 MAX_TEXT = 2000
 MIN_WHY_STEPS = 3
 MIN_D5_ITEMS = 3
@@ -1699,21 +1711,30 @@ def _normalize_d6_phrasing(criteria: list[str]) -> list[str]:
 
 
 def _d3_item_bucket(item: str) -> str:
-    """D3 条目语义分桶，用于合并 LLM+MES 或补丁产生的重复围堵。"""
-    t = item.strip()
-    if "通知客户" in t or "客户品质" in t:
+    """D3 条目语义分桶；WIP 分条（【前道】【后道】【主责】【说明】）永不合并。"""
+    strip_fn = globals().get("strip_d3_item_number")
+    t = strip_fn(item) if strip_fn else item.strip()
+    if strip_fn is None:
+        t = re.sub(r"^\d+\.\s*", "", t)
+    tag_m = re.match(r"【([^】]+)】", t)
+    if tag_m:
+        tag = tag_m.group(1)
+        if any(k in tag for k in ("前道", "后道", "主责", "说明", "主责在制")):
+            return f"wip:{tag}"
+    if "通知客户" in t or "客户品质" in t or "立即通知" in t:
         return "notify_customer"
-    if "MES" in t or "出货数量" in t or "IT协助" in t:
+    if "MES" in t or "出货数量" in t or "出货登记" in t or "IT协助" in t:
         return "mes_trace"
-    if "隔离品" in t or "报废" in t or "返工" in t or "处置" in t:
+    if "隔离品" in t or "报废" in t or "返工" in t:
         return "disposition"
-    if "全检" in t or "检验标准" in t or "放大镜" in t or "围堵" in t:
-        return "inspection"
-    return re.sub(r"\s+", "", t)[:32]
+    if "全检" in t or "复检" in t or "检验标准" in t or "放大镜" in t:
+        compact = re.sub(r"\s+", "", t)[:48]
+        return f"inspect:{compact}"
+    return re.sub(r"\s+", "", t)[:48]
 
 
 def _dedupe_d3_items(items: list[str]) -> list[str]:
-    """去掉语义重复的 D3 条目（同桶保留更长/更具体的一条）。"""
+    """去掉语义重复的 D3 条目（同桶保留更长的一条）；WIP 分条桶互不合并。"""
     if len(items) <= 1:
         return items
     buckets: dict[str, str] = {}
@@ -1729,7 +1750,254 @@ def _dedupe_d3_items(items: list[str]) -> list[str]:
             order.append(bucket)
         elif len(item) > len(prev):
             buckets[bucket] = item
-    return [buckets[b] for b in order][:6]
+    cap = 8 if any(b.startswith("wip:") for b in order) else 6
+    return [buckets[b] for b in order][:cap]
+
+
+def _sanitize_d3_items(items: list[str], proc: str) -> list[str]:
+    """修正 D3 占位工序、错误标签，禁止前道/后道混写。"""
+    if not items:
+        return items
+    proc = _as_str(proc)
+    out: list[str] = []
+    strip_fn = globals().get("strip_d3_item_number")
+    for raw in items:
+        s = strip_fn(str(raw)) if strip_fn else re.sub(r"^\d+\.\s*", "", str(raw).strip())
+        if not s:
+            continue
+        if proc and _valid_process_label(proc):
+            s = re.sub(r"【待确认·([^】]+)】", rf"【{proc}·\1】", s)
+            s = s.replace("已过待确认", f"已过{proc}")
+            s = s.replace("暂停待确认生产", f"暂停{proc}生产")
+            s = s.replace("待确认工序", f"{proc}工序")
+        # 拒绝 LLM 将前道+后道揉进一条且标「后道」
+        if "·后道】" in s and "·前道】" in s:
+            continue
+        if re.search(r"【[^】]*、[^】]*·后道】", s):
+            continue
+        if re.search(r"【[^】]*、[^】]*·前道】", s):
+            continue
+        # 拒绝无前道/后道标签的多工序合并全检（压合+AOI 揉一条）
+        if re.search(r"对在[^（]+、[^（]+工序", s) and "100%" in s:
+            if "·前道】" not in s and "·后道】" not in s:
+                continue
+        out.append(s)
+    return out
+
+
+def _mes_defect_rate_high(mes_ctx: dict[str, Any], *, threshold: float = 50.0) -> bool:
+    raw = _as_str(mes_ctx.get("defect_rate"))
+    if not raw:
+        return False
+    m = re.search(r"([\d.]+)", raw.replace("%", ""))
+    if not m:
+        return False
+    try:
+        return float(m.group(1)) >= threshold
+    except ValueError:
+        return False
+
+
+def _scrub_low_defect_rate_text(text: str, *, high_rate: bool) -> str:
+    if not high_rate or not text:
+        return text
+    t = text
+    for phrase in (
+        "（低不良率时仍可能因大出货量存在客户端风险）",
+        "低不良率时仍可能因大出货量存在客户端风险",
+        "低不良率场景仍须按MES登记出货/在制范围加严外观全检并通知客户",
+        "低不良率或大出货量场景须加严出货全检/AQL，",
+        "低不良率或大出货量场景须加严出货全检/AQL",
+    ):
+        t = t.replace(phrase, "")
+    t = re.sub(r"[；;，,]{2,}", "，", t)
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    return t
+
+
+def _scrub_high_defect_rate_wording(report: dict[str, Any], mes_ctx: dict[str, Any]) -> None:
+    if not _mes_defect_rate_high(mes_ctx):
+        return
+    d4 = report.get("d4_root_cause")
+    if isinstance(d4, dict):
+        phen = _as_str(d4.get("defect_phenomenon"))
+        if phen:
+            d4["defect_phenomenon"] = _scrub_low_defect_rate_text(phen, high_rate=True)[:500]
+        chain = d4.get("why_chain")
+        if isinstance(chain, list):
+            for step in chain:
+                if isinstance(step, dict) and step.get("answer"):
+                    step["answer"] = _scrub_low_defect_rate_text(_as_str(step["answer"]), high_rate=True)[:500]
+    d5 = report.get("d5_corrective")
+    if isinstance(d5, dict) and isinstance(d5.get("items"), list):
+        d5["items"] = [_scrub_low_defect_rate_text(_as_str(i), high_rate=True)[:500] for i in d5["items"]]
+    d6 = report.get("d6_verification")
+    if isinstance(d6, dict) and isinstance(d6.get("criteria"), list):
+        d6["criteria"] = [_scrub_low_defect_rate_text(_as_str(c), high_rate=True)[:500] for c in d6["criteria"]]
+
+
+def _resolve_apply_patch_fns() -> tuple[Any, Any]:
+    apply_fn = globals().get("apply_process_resolution")
+    patch_fn = globals().get("patch_d2_d3_with_process")
+    if apply_fn is None or patch_fn is None:
+        try:
+            from resolve_process import apply_process_resolution, patch_d2_d3_with_process
+
+            apply_fn = apply_fn or apply_process_resolution
+            patch_fn = patch_fn or patch_d2_d3_with_process
+        except ImportError:
+            pass
+    return apply_fn, patch_fn
+
+
+def _occurrence_from_d4_ctx(d4_ctx: dict[str, Any]) -> str:
+    if not d4_ctx:
+        return ""
+    pc = d4_ctx.get("process_chain") if isinstance(d4_ctx.get("process_chain"), dict) else {}
+    occ = _as_str(pc.get("occurrence"))
+    if _valid_process_label(occ):
+        return occ
+    matched = d4_ctx.get("matched_rule") if isinstance(d4_ctx.get("matched_rule"), dict) else {}
+    procs = matched.get("processes") if isinstance(matched.get("processes"), list) else []
+    for p in procs:
+        if _valid_process_label(_as_str(p)):
+            return _as_str(p)
+    return _process_from_d4_context(d4_ctx)
+
+
+def _ensure_mes_d3_complete(ctx: dict[str, Any], d4_ctx: dict[str, Any]) -> dict[str, Any]:
+    """D3 WIP 分条缺失或合并全检时，以工序+WIP 数据重建（Dify 末道兜底）。"""
+    if not ctx:
+        return ctx
+    out = dict(ctx)
+    part = _as_str(out.get("part_no"))
+    abnormal = _as_str(out.get("abnormal_reason")) or _as_str(out.get("problem_desc"))
+
+    apply_fn, patch_fn = _resolve_apply_patch_fns()
+    if apply_fn and abnormal:
+        apply_fn(out, abnormal)
+
+    proc = _as_str(out.get("occurrence_process")) or _occurrence_from_d4_ctx(d4_ctx)
+    if proc and _valid_process_label(proc):
+        out["occurrence_process"] = proc
+
+    d3 = out.get("d3_containment")
+    items = d3.get("items") if isinstance(d3, dict) and isinstance(d3.get("items"), list) else []
+
+    d3_needs_rebuild_fn = globals().get("d3_needs_rebuild")
+    rebuild_fn = globals().get("rebuild_d2_d3_sections")
+    if d3_needs_rebuild_fn and rebuild_fn and part and abnormal:
+        if d3_needs_rebuild_fn([str(i) for i in items], out):
+            rebuild_fn(
+                out,
+                part,
+                abnormal,
+                apply_process_resolution=apply_fn,
+                patch_d2_d3_with_process=patch_fn,
+            )
+
+    append_fn = globals().get("append_d3_shipment_and_notify")
+    d3 = out.get("d3_containment")
+    if append_fn and isinstance(d3, dict) and isinstance(d3.get("items"), list):
+        patched = append_fn([str(i) for i in d3["items"]], out)
+        out["d3_containment"] = {**d3, "items": patched}
+    return out
+
+
+def _enrich_ctx_from_skeleton(ctx: dict[str, Any], d4_ctx: dict[str, Any]) -> dict[str, Any]:
+    """build_d4 骨架若比 mes 更完整（尤其 D3 WIP 分条），补全 ctx。"""
+    if not ctx or not d4_ctx:
+        return ctx
+    sk = d4_ctx.get("report_skeleton")
+    if not isinstance(sk, dict):
+        return ctx
+    out = dict(ctx)
+    for key in ("d2_problem", "d3_containment"):
+        mes_sec = out.get(key) if isinstance(out.get(key), dict) else {}
+        sk_sec = sk.get(key) if isinstance(sk.get(key), dict) else {}
+        mes_items = mes_sec.get("items") if key == "d3_containment" else None
+        sk_items = sk_sec.get("items") if key == "d3_containment" else None
+        if key == "d3_containment":
+            mes_n = len(mes_items) if isinstance(mes_items, list) else 0
+            sk_n = len(sk_items) if isinstance(sk_items, list) else 0
+            sk_blob = "\n".join(str(i) for i in sk_items) if isinstance(sk_items, list) else ""
+            if sk_n > mes_n and sk_sec and "待确认" not in sk_blob:
+                out[key] = sk_sec
+        elif key == "d2_problem" and sk_sec:
+            mes_disc = _as_str(mes_sec.get("discovery_process"))
+            sk_disc = _as_str(sk_sec.get("discovery_process"))
+            if not _valid_process_label(mes_disc) and _valid_process_label(sk_disc):
+                out[key] = sk_sec
+    return out
+
+
+def _best_d3_section(ctx: dict[str, Any], d4_ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """首轮 D3 权威：mes_context 优先，骨架条数更多时取骨架；禁止 LLM 改写。"""
+    mes_sec = _mes_code_section("d3_containment", ctx)
+    sk = d4_ctx.get("report_skeleton") if isinstance(d4_ctx.get("report_skeleton"), dict) else {}
+    sk_sec = sk.get("d3_containment") if isinstance(sk.get("d3_containment"), dict) else None
+    mes_n = len(_d3_items_from_section(mes_sec)) if mes_sec else 0
+    sk_n = len(_d3_items_from_section(sk_sec)) if sk_sec else 0
+    if sk_n > mes_n and sk_sec:
+        sec = dict(sk_sec)
+    elif mes_sec:
+        sec = dict(mes_sec)
+    else:
+        return sk_sec if sk_sec else mes_sec
+    proc = _as_str(ctx.get("occurrence_process")) or _process_from_d4_context(d4_ctx)
+    items = _sanitize_d3_items(_d3_items_from_section(sec), proc)
+    append_fn = globals().get("append_d3_shipment_and_notify")
+    if append_fn:
+        items = append_fn(items, ctx)
+    if not items:
+        return None
+    return {
+        "title": _as_str(sec.get("title"), default="紧急遏制措施（24h内执行）", limit=100),
+        "items": _number_d3_items(items),
+    }
+
+
+def _number_d3_items(items: list[str]) -> list[str]:
+    fn = globals().get("format_d3_items_numbered")
+    if fn:
+        return fn(items)
+    out: list[str] = []
+    n = 0
+    for raw in items:
+        t = re.sub(r"^\d+\.\s*", "", str(raw).strip())
+        if not t:
+            continue
+        n += 1
+        out.append(f"{n}. {t}")
+    return out
+
+
+def _proc_from_d3_items(items: list[str]) -> str:
+    for it in items:
+        m = re.match(r"【([^·】]+)·主责】", it)
+        if m and _valid_process_label(m.group(1)):
+            return m.group(1)
+    return ""
+
+
+def _apply_d3_and_rate_cleanup(
+    report: dict[str, Any],
+    mes_ctx: dict[str, Any],
+    d4_ctx: dict[str, Any],
+) -> None:
+    d3 = report.get("d3_containment")
+    if isinstance(d3, dict) and isinstance(d3.get("items"), list):
+        proc = _as_str(mes_ctx.get("occurrence_process")) or _process_from_d4_context(d4_ctx)
+        cleaned = _sanitize_d3_items(
+            _as_str_list(d3.get("items"), "items", "d3_containment", max_items=MAX_D3_ITEMS),
+            proc,
+        )
+        deduped = _dedupe_d3_items(cleaned)
+        append_fn = globals().get("append_d3_shipment_and_notify")
+        if append_fn:
+            deduped = append_fn(deduped, mes_ctx)
+        d3["items"] = _number_d3_items(deduped)
+    _scrub_high_defect_rate_wording(report, mes_ctx)
 
 
 def _finalize_d5_d8_revision(
@@ -1766,9 +2034,7 @@ def _finalize_d5_d8_revision(
         ]
         d6["criteria"] = _normalize_d6_phrasing(_dedupe_preserve(d6_good + fallback)[:MAX_ITEMS])
 
-    d3 = report.get("d3_containment")
-    if isinstance(d3, dict) and isinstance(d3.get("items"), list):
-        d3["items"] = _dedupe_d3_items(_as_str_list(d3.get("items"), "items", "d3_containment"))
+    _apply_d3_and_rate_cleanup(report, mes_ctx, d4_ctx)
 
     d7 = report.setdefault("d7_prevention", {"items": []})
     llm_d7 = [i for i in _usable_list_items(d7.get("items") or [], min_len=12) if not _is_generic_d7_item(i)]
@@ -1869,9 +2135,7 @@ def _finalize_d5_d8(
 
     d6["criteria"] = _normalize_d6_phrasing(_usable_list_items(d6.get("criteria") or []))
 
-    d3 = report.get("d3_containment")
-    if isinstance(d3, dict) and isinstance(d3.get("items"), list):
-        d3["items"] = _dedupe_d3_items(_as_str_list(d3.get("items"), "items", "d3_containment"))
+    _apply_d3_and_rate_cleanup(report, mes_ctx, d4_ctx)
 
     d7 = report.setdefault("d7_prevention", {"items": []})
     sk_d7 = sk.get("d7_prevention") if isinstance(sk.get("d7_prevention"), dict) else {}
@@ -1945,6 +2209,71 @@ def _parse_mes_context(raw: Any) -> dict[str, Any]:
 
 def _parse_ctx(raw: Any) -> dict[str, Any]:
     return _parse_mes_context(raw)
+
+
+def _valid_process_label(proc: str) -> bool:
+    p = _as_str(proc)
+    return bool(p) and p not in _LOW_QUALITY_TEXT and p not in ("相关", "无", "N/A")
+
+
+def _process_from_d4_context(d4_ctx: dict[str, Any]) -> str:
+    chain = d4_ctx.get("process_chain") if isinstance(d4_ctx.get("process_chain"), dict) else {}
+    proc = _as_str(chain.get("occurrence"))
+    if _valid_process_label(proc):
+        return proc
+    sk = d4_ctx.get("report_skeleton") if isinstance(d4_ctx.get("report_skeleton"), dict) else {}
+    d4 = sk.get("d4_root_cause") if isinstance(sk.get("d4_root_cause"), dict) else {}
+    phen = _as_str(d4.get("defect_phenomenon"))
+    m = re.search(r"在([^，,。；;\s]{2,20}?)工序", phen)
+    if m and _valid_process_label(m.group(1)):
+        return m.group(1)
+    return ""
+
+
+def _align_mes_context_process(ctx: dict[str, Any], d4_ctx: dict[str, Any]) -> dict[str, Any]:
+    """D2/D3 与 D4 工序不一致时，以 d4_context 已解析工序为准修正 mes_context。"""
+    if not ctx:
+        return ctx
+    out = dict(ctx)
+    proc = _as_str(out.get("occurrence_process"))
+    if not _valid_process_label(proc):
+        proc = _process_from_d4_context(d4_ctx)
+    if not _valid_process_label(proc):
+        return out
+
+    out["occurrence_process"] = proc
+    d2 = out.get("d2_problem")
+    if isinstance(d2, dict):
+        d2 = dict(d2)
+        if not _valid_process_label(_as_str(d2.get("discovery_process"))):
+            d2["discovery_process"] = proc
+        phen = _as_str(d2.get("phenomenon"))
+        if phen:
+            if "待确认" in phen:
+                phen = phen.replace("在待确认工序", f"在{proc}工序").replace("待确认工序", f"{proc}工序")
+            elif f"在{proc}工序" not in phen:
+                pn = _as_str(out.get("part_no"))
+                if pn and f"料号{pn}发生" in phen:
+                    phen = phen.replace(f"料号{pn}发生", f"料号{pn}在{proc}工序发生", 1)
+            d2["phenomenon"] = phen
+        out["d2_problem"] = d2
+
+    d3 = out.get("d3_containment")
+    if isinstance(d3, dict):
+        items = d3.get("items")
+        if isinstance(items, list):
+            patched: list[str] = []
+            for item in items:
+                s = str(item)
+                s = re.sub(r"【待确认·([^】]+)】", rf"【{proc}·\1】", s)
+                s = s.replace("已过待确认", f"已过{proc}")
+                s = s.replace("该料号待确认相关", f"该料号{proc}相关")
+                s = s.replace("暂停该料号待确认工序", f"暂停该料号{proc}工序")
+                s = s.replace("待确认相关成品", f"{proc}相关成品")
+                s = s.replace("待确认工序", f"{proc}工序")
+                patched.append(s)
+            out["d3_containment"] = {**d3, "items": patched}
+    return out
 
 
 def _list_from_section(val: Any, field: str) -> list[str]:
@@ -2216,7 +2545,8 @@ def _parse_llm_json(text: str) -> dict[str, Any]:
     return data
 
 
-def _as_str_list(val: Any, field: str, section: str) -> list[str]:
+def _as_str_list(val: Any, field: str, section: str, *, max_items: int | None = None) -> list[str]:
+    cap = max_items if max_items is not None else MAX_ITEMS
     if val is None:
         return []
     if isinstance(val, str):
@@ -2225,7 +2555,7 @@ def _as_str_list(val: Any, field: str, section: str) -> list[str]:
     if not isinstance(val, list):
         raise ValueError(f"{section}.{field} 必须是字符串数组")
     items: list[str] = []
-    for i, item in enumerate(val[:MAX_ITEMS]):
+    for i, item in enumerate(val[:cap]):
         if isinstance(item, dict):
             text = item.get("text") or item.get("content") or item.get("item") or ""
         else:
@@ -2335,12 +2665,12 @@ def _validate_section(
         }
 
     if key == "d3_containment":
-        items = _as_str_list(val.get("items"), "items", section)
+        items = _as_str_list(val.get("items"), "items", section, max_items=MAX_D3_ITEMS)
         if not items:
             raise ValueError(f"{section}.items 至少 1 条遏制措施")
         return {
             "title": _as_str(val.get("title"), default="紧急遏制措施（24h内执行）", limit=100),
-            "items": items,
+            "items": _number_d3_items(items),
         }
 
     if key == "d4_root_cause":
@@ -2451,11 +2781,11 @@ def _merge_d2_revision(
 
 def _d3_items_from_section(sec: dict[str, Any]) -> list[str]:
     try:
-        return _as_str_list(sec.get("items"), "items", "d3_containment")
+        return _as_str_list(sec.get("items"), "items", "d3_containment", max_items=MAX_D3_ITEMS)
     except ValueError:
         raw = sec.get("items")
         if isinstance(raw, list):
-            return [str(x).strip() for x in raw if str(x).strip()]
+            return [str(x).strip() for x in raw[:MAX_D3_ITEMS] if str(x).strip()]
         return []
 
 
@@ -2475,7 +2805,7 @@ def _merge_d3_revision(mes_sec: dict[str, Any], llm_sec: Any) -> dict[str, Any]:
     merged: list[str] = []
     buckets: dict[str, str] = {}
     bucket_order: list[str] = []
-    for item in llm_items + mes_items:
+    for item in mes_items + llm_items:
         item = item.strip()
         if not item:
             continue
@@ -2483,10 +2813,15 @@ def _merge_d3_revision(mes_sec: dict[str, Any], llm_sec: Any) -> dict[str, Any]:
         if bucket not in buckets:
             buckets[bucket] = item
             bucket_order.append(bucket)
+        elif bucket.startswith("wip:"):
+            buckets[bucket] = item
         elif len(item) > len(buckets[bucket]):
             buckets[bucket] = item
     merged = [buckets[b] for b in bucket_order]
-    return {"title": title[:100], "items": merged[:6]}
+    proc = _proc_from_d3_items(mes_items + merged)
+    merged = _sanitize_d3_items(merged, proc)
+    cap = 8 if any(b.startswith("wip:") for b in bucket_order) else 6
+    return {"title": title[:100], "items": merged[:cap]}
 
 
 def _mes_code_section(key: str, ctx: dict[str, Any]) -> dict[str, Any] | None:
@@ -2509,7 +2844,7 @@ def _mes_code_section(key: str, ctx: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     if key == "d3_containment":
-        items = _as_str_list(ctx_sec.get("items"), "items", key)
+        items = _as_str_list(ctx_sec.get("items"), "items", key, max_items=MAX_D3_ITEMS)
         if items:
             return {
                 "title": _as_str(ctx_sec.get("title"), default="紧急遏制措施（24h内执行）", limit=100),
@@ -2674,6 +3009,10 @@ def _resolve_section(
                 return _merge_d3_revision(mes_sec, llm_sec)
             if isinstance(llm_sec, dict):
                 return llm_sec
+        if round_num <= 1 and key == "d3_containment":
+            best = _best_d3_section(ctx, d4_ctx or {})
+            if best is not None:
+                return best
         if mes_sec is not None:
             return mes_sec
         if key == "d1_team":
@@ -2716,6 +3055,9 @@ def main(
     section = (section or "").strip()
     ctx = _parse_ctx(mes_context)
     d4_ctx = _parse_ctx(d4_context)
+    ctx = _align_mes_context_process(ctx, d4_ctx)
+    ctx = _ensure_mes_d3_complete(ctx, d4_ctx)
+    ctx = _enrich_ctx_from_skeleton(ctx, d4_ctx)
     round_num = _agent_round_num(agent_round)
     prev_json = (previous_report_json or "").strip()
 

@@ -23,14 +23,24 @@ import json
 import re
 from typing import Any
 
+from d3_containment_builder import (
+    D3_TITLE,
+    LARGE_SHIPMENT_QTY,
+    LOW_DEFECT_RATE_PCT,
+    _build_problem_summary,
+    _is_low_defect_rate,
+    _normalize_process_label,
+    _parse_defect_rate_pct,
+    _parse_qty,
+    _process_name_matches,
+    _wip_processes,
+    build_d3_containment,
+    rebuild_d2_d3_sections as _rebuild_d2_d3_core,
+)
+from resolve_process import apply_process_resolution, is_valid_process, patch_d2_d3_with_process
+
 D1_INTRO = "成立专项改善小组，由品质部牵头，生产、工艺、设备部门协同参与。"
 D1_MAX_MEMBERS = 8
-
-D3_TITLE = "紧急遏制措施（24h内执行）"
-
-# D3 场景阈值（对应 docs/8D批量测试用例.md §2）
-LOW_DEFECT_RATE_PCT = 10.0
-LARGE_SHIPMENT_QTY = 5000.0
 
 PRODUCT_STAGE_MAP = {
     "1": "样品",
@@ -203,31 +213,6 @@ def _mes_to_context(data: dict, part_no: str, abnormal_reason: str) -> dict:
     }
 
 
-def _parse_qty(val: Any) -> float:
-    if val is None or val == "":
-        return 0.0
-    try:
-        return float(val)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _parse_defect_rate_pct(ctx: dict) -> float | None:
-    raw = _g(ctx, "defect_rate")
-    if not raw:
-        return None
-    text = str(raw).strip().replace("%", "").replace(" ", "")
-    try:
-        return float(text)
-    except (TypeError, ValueError):
-        return None
-
-
-def _is_low_defect_rate(ctx: dict) -> bool:
-    rate = _parse_defect_rate_pct(ctx)
-    return rate is not None and rate < LOW_DEFECT_RATE_PCT
-
-
 def _wip_from_bundle(bundle: dict) -> dict:
     raw = bundle.get("wip_status")
     if not isinstance(raw, dict):
@@ -257,7 +242,7 @@ def _fastapi_to_context(bundle: dict, part_no: str, abnormal_reason: str) -> dic
     defect_qty = _g(defect_stats, "total_defect_qty") or _format_qty(primary.get("defect_quantity"))
     excep = _g(primary, "excep_process") or _g(primary, "occurrence_process")
     duty = _g(primary, "duty_process") or excep
-    occurrence = _g(defect_stats, "recent_process") or excep or duty
+    occurrence = excep or duty or _g(defect_stats, "recent_process")
 
     ctx: dict[str, Any] = {
         "complaint_id": primary.get("id"),
@@ -276,6 +261,7 @@ def _fastapi_to_context(bundle: dict, part_no: str, abnormal_reason: str) -> dic
         "outflow_process": _g(primary, "outflow_process"),
         "product_stage": _product_stage(_g(primary, "product_stage")),
         "complaint_date": _date_only(_g(primary, "complaint_date")),
+        "occurrence_lot": _g(primary, "occurrence_lot"),
         "handling_method": _g(primary, "handling_method"),
         "responsible_unit": _g(primary, "responsible_unit"),
         "historical_cases": [h for h in historical if isinstance(h, dict)],
@@ -363,18 +349,6 @@ def _normalize_d1_team(raw: dict) -> dict:
     }
     team["content"] = _format_d1_content(team)
     return team
-
-
-def _normalize_process_label(text: str) -> str:
-    return (text or "").strip().replace("工序", "")
-
-
-def _process_name_matches(focus: str, process_name: str) -> bool:
-    f = _normalize_process_label(focus)
-    p = _normalize_process_label(process_name)
-    if not f or not p:
-        return False
-    return f in p or p in f
 
 
 def _collect_d1_focus_from_ctx(ctx: dict) -> list[str]:
@@ -607,60 +581,6 @@ def _is_real_mes_desc(mes_desc: str, user_reason: str) -> bool:
     return len(mes) > max(len(user) + 10, 20)
 
 
-def _sanitize_problem_desc(text: str) -> str:
-    """去掉客诉/通知套话，保留客观事实。"""
-    t = (text or "").strip()
-    if not t:
-        return t
-    for phrase in (
-        "请知悉",
-        "请知悉查找原因",
-        "查找原因，并提供有效的改善措施",
-        "查找原因并提供有效的改善措施",
-        "并提供有效的改善措施",
-        "并提供有效改进措施",
-        "查找原因",
-    ):
-        t = t.replace(phrase, "")
-    t = re.sub(r"[，,。\s]+$", "", t)
-    t = re.sub(r"^[，,。\s]+", "", t)
-    return t.strip()
-
-
-def _build_problem_summary(part_no: str, abnormal_reason: str, ctx: dict) -> str:
-    hist = ctx.get("historical_cases") or []
-    first_case = hist[0] if isinstance(hist, list) and hist and isinstance(hist[0], dict) else {}
-
-    mes_desc = _g(ctx, "problem_desc") or _g(first_case, "problem_desc")
-    process = _g(ctx, "occurrence_process") or _g(first_case, "occurrence_process")
-    rate_raw = _g(ctx, "defect_rate") or _g(first_case, "defect_rate")
-    rate = _format_rate(rate_raw)
-    qty = _g(ctx, "defect_quantity") or _format_qty(first_case.get("defect_quantity"))
-    user = abnormal_reason or "品质异常"
-    use_mes_desc = mes_desc if _is_real_mes_desc(mes_desc, abnormal_reason) else ""
-
-    chunks: list[str] = [f"料号{part_no}"]
-    if process:
-        chunks.append(f"在{process}工序")
-    chunks.append(f"发生{user}")
-
-    stats: list[str] = []
-    rate_pct = _parse_defect_rate_pct({**ctx, "defect_rate": rate_raw})
-    if rate and rate_pct is not None and rate_pct > 0.01:
-        stats.append(f"不良率{rate}")
-    if qty:
-        stats.append(f"影响{qty}PNL" if qty.isdigit() else f"影响数量{qty}")
-    if stats:
-        chunks.append("，" + "、".join(stats))
-
-    sentence = "".join(chunks)
-    if use_mes_desc:
-        cleaned = _sanitize_problem_desc(use_mes_desc)
-        if cleaned:
-            sentence += f"：{cleaned.rstrip('。')}"
-    return sentence + "。"
-
-
 def _dedupe_historical_cases(ctx: dict) -> None:
     """去掉与当前客诉重复的历史条目（同 c8d_number 或同 problem_desc）。"""
     hist = ctx.get("historical_cases")
@@ -683,304 +603,18 @@ def _dedupe_historical_cases(ctx: dict) -> None:
         ctx.pop("historical_cases", None)
 
 
-def _wip_processes(ctx: dict) -> list[str]:
-    wip = ctx.get("wip_status") if isinstance(ctx.get("wip_status"), dict) else {}
-    lines = wip.get("lines") if isinstance(wip.get("lines"), list) else []
-    processes: list[str] = []
-    for line in lines:
-        if not isinstance(line, dict):
-            continue
-        process = _g(line, "process")
-        if process and process not in processes:
-            processes.append(process)
-    return processes
 
-
-def _join_processes(procs: list[str]) -> str:
-    return "、".join(procs) if procs else ""
-
-
-def _d3_execution_roles(ctx: dict) -> dict[str, str]:
-    """从 D1 团队推断 D3 各动作责任人（用 MES 真实姓名，不编造）。"""
-    d1 = ctx.get("d1_team") if isinstance(ctx.get("d1_team"), dict) else {}
-    leader = _g(d1.get("leader") if isinstance(d1.get("leader"), dict) else None, "name")
-    members = d1.get("members") if isinstance(d1.get("members"), list) else []
-    occurrence = _g(ctx, "occurrence_process")
-
-    process_owner = ""
-    for m in members:
-        if not isinstance(m, dict):
-            continue
-        name = _g(m, "name")
-        if not name or name in ("待确认", "待现场确认"):
-            continue
-        proc = _g(m, "process")
-        role = _g(m, "role") or (f"{proc}负责人" if proc else "工序负责人")
-        if occurrence and proc and (occurrence in proc or proc in occurrence):
-            process_owner = f"{name}（{role}）"
-            break
-    if not process_owner:
-        for m in members:
-            if not isinstance(m, dict):
-                continue
-            name = _g(m, "name")
-            role = _g(m, "role")
-            if name and name not in ("待确认", "待现场确认"):
-                process_owner = f"{name}（{role or '工序负责人'}）"
-                break
-
-    leader_label = f"{leader}（品质经理）" if leader and leader not in ("待确认",) else ""
-    return {
-        "stop": process_owner or leader_label,
-        "inspect": process_owner or leader_label,
-        "trace": leader_label or process_owner,
-        "customer": leader_label or process_owner,
-    }
-
-
-def _attach_d3_accountability(item: str, owner: str, *, hours: int = 24) -> str:
-    """为围堵措施补充可执行的责任人与时限（已有则跳过）。"""
-    text = item.strip().rstrip("。")
-    if "责任人" in text:
-        return text if text.endswith("。") else f"{text}。"
-    if owner:
-        if f"{hours}h" in text or f"{hours}小时" in text or "24h" in text or "24小时" in text:
-            return f"{text}，责任人：{owner}。"
-        return f"{text}（{hours}h内完成，责任人：{owner}）。"
-    if "24h" in text or "24小时" in text:
-        return f"{text}。" if text.endswith("。") else f"{text}。"
-    return f"{text}（24h内完成）。"
-
-
-def _enrich_d3_items(items: list[str], ctx: dict) -> list[str]:
-    """按措施类型从 D1 匹配责任人，增强可执行性。"""
-    roles = _d3_execution_roles(ctx)
-    out: list[str] = []
-    for item in items:
-        t = item.strip() if isinstance(item, str) else ""
-        if not t:
-            continue
-        if any(k in t for k in ("暂停", "停产", "停止生产", "立即隔离")):
-            out.append(_attach_d3_accountability(t, roles["stop"], hours=4))
-        elif any(k in t for k in ("全检", "复检", "IPQC", "100%")):
-            out.append(_attach_d3_accountability(t, roles["inspect"], hours=24))
-        elif any(k in t for k in ("追溯", "召回", "出货", "在途", "拦截")):
-            out.append(_attach_d3_accountability(t, roles["trace"], hours=48))
-        elif any(k in t for k in ("通知", "客户")):
-            out.append(_attach_d3_accountability(t, roles["customer"], hours=4))
-        else:
-            out.append(_attach_d3_accountability(t, roles["inspect"], hours=24))
-    return out
-
-
-def _d3_stop_line(ctx: dict) -> str:
-    """停产措施：主责工序 + WIP 其它工序合并一句。"""
-    occurrence = _g(ctx, "occurrence_process")
-    wip_procs = _wip_processes(ctx)
-    other_wip = [p for p in wip_procs if p != occurrence]
-
-    if occurrence and other_wip:
-        return (
-            f"立即隔离异常批次，暂停该料号{occurrence}工序生产；"
-            f"对在{_join_processes(other_wip)}在制品100%全检并标识隔离，"
-            f"合格品加贴放行标签、不合格品禁止流入下道工序"
-        )
-    if occurrence:
-        return f"立即隔离异常批次，暂停该料号{occurrence}工序生产"
-    if wip_procs:
-        return f"立即隔离异常批次，暂停该料号{_join_processes(wip_procs)}工序生产"
-    return "立即隔离异常批次，暂停该料号相关工序生产"
-
-
-def _d3_full_inspect_line(ctx: dict, *, has_wip: bool, occurrence: str) -> str:
-    if has_wip:
-        line = "对在制品及已产出产品100%全检，IPQC复核记录并确认围堵完成"
-    else:
-        line = (
-            f"立即隔离该料号{occurrence}相关成品/线边库存，"
-            f"按异常特征100%复检并标识，合格加贴放行标签、不合格禁止出货"
-        )
-    if _is_low_defect_rate(ctx):
-        ship = _parse_qty(ctx.get("shipment_quantity"))
-        if has_wip or ship > 0:
-            line += "；低不良率场景仍须按登记出货/在制范围加严全检，不得因不良率低而放宽"
-    return line
-
-
-def _d3_shipment_trace_line(
-    ctx: dict,
-    *,
-    has_wip: bool,
-    ship_qty: float,
-    defect_qty: float,
-) -> str | None:
-    if ship_qty <= 0:
-        return None
-    qty_text = _format_qty(ship_qty)
-    large = ship_qty >= LARGE_SHIPMENT_QTY
-
-    if has_wip and defect_qty > 0 and abs(ship_qty - defect_qty) < 0.01:
-        return (
-            f"核查MES登记出货约{qty_text}PNL：本批异常品均为在制品已隔离加严，"
-            f"经比对上述出货登记非本异常批次/暂无关联出货需拦截"
-        )
-
-    if has_wip:
-        if large:
-            return (
-                f"对在制/WIP与已登记出货约{qty_text}PNL分开处置："
-                f"在制100%全检隔离；已出货批次启动批次追溯、在途拦截及客户端风险通报"
-            )
-        return (
-            f"对在制/WIP与已登记出货约{qty_text}PNL分开处置："
-            f"评估关联批次，启动追溯/拦截并记录比对结果"
-        )
-
-    if large:
-        return (
-            f"追溯出货记录（登记约{qty_text}PNL，大批量），"
-            f"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检"
-        )
-    low_prefix = "虽不良率较低，仍" if _is_low_defect_rate(ctx) else ""
-    return (
-        f"{low_prefix}追溯出货记录（登记出货数量约{qty_text}PNL），"
-        f"评估并启动召回/拦截在途货物"
+def rebuild_d2_d3_sections(ctx: dict, part_no: str, abnormal_reason: str) -> dict:
+    return _rebuild_d2_d3_core(
+        ctx,
+        part_no,
+        abnormal_reason,
+        apply_process_resolution=apply_process_resolution,
+        patch_d2_d3_with_process=patch_d2_d3_with_process,
     )
 
 
-def _d3_empty_shipment_line(*, has_wip: bool) -> str:
-    scope = "在制/WIP" if has_wip else "在制/WIP/线边库存"
-    return (
-        f"MES出货数量登记为空/缺失，按{scope}范围100%排查相关批次，"
-        f"数量登记缺失不豁免围堵；确认后再评估出货关联风险"
-    )
-
-
-def _d3_film_scratch_inspect_line(abnormal: str) -> str | None:
-    """菲林擦花类：D3 须含可执行的临时检验标准（评估常见扣分点）。"""
-    text = abnormal or ""
-    if any(k in text for k in ("菲林擦花", "菲林擦伤", "菲林印", "菲林划伤", "定位菲林")):
-        return (
-            "建立临时检验标准：5倍放大镜全检线路图形，可见擦花/压痕/脏污判NG，"
-            "工位保留OK/NG限度样本；100%复检在制/库存品并标识隔离"
-        )
-    return None
-
-
-def _d3_pad_offset_inspect_line(abnormal: str) -> str | None:
-    """PAD/BGA 偏位类：D3 须含 X-RAY/AOI 实物全检（评估常见扣分点）。"""
-    text = abnormal or ""
-    if any(k in text for k in ("PAD", "偏位", "BGA", "图形偏移", "对位", "Mark")):
-        return (
-            "对库存品、在制品及线边半成品按PAD/图形偏位特征100% X-RAY或AOI全尺寸复测，"
-            "超差品标识隔离，合格品加贴放行标签，不合格品禁止出货或流转"
-        )
-    return None
-
-
-def _d3_via_mask_inspect_line(abnormal: str) -> str | None:
-    """过孔掉油/露铜/VIA 类：D3 须含孔位加严检项（评估常见扣分点）。"""
-    text = abnormal or ""
-    if any(k in text for k in ("过孔", "VIA", "Via", "via", "掉油", "露铜")):
-        return (
-            "对异常批次100%过孔/VIA/定位点掉油位显微或AVI加严复检并标识隔离，"
-            "不合格品禁止流入下道工序"
-        )
-    return None
-
-
-def _d3_board_thickness_line(abnormal: str) -> str | None:
-    text = abnormal or ""
-    if any(k in text for k in ("板厚", "厚度不合格", "厚度超差")):
-        return (
-            "对异常批次按EQ/客户图纸复测板厚（≥3点/PCS，记录量具/点位/是否含白油字符层）并隔离超差品"
-        )
-    return None
-
-
-def _infer_occurrence_process(abnormal: str, current: str) -> str:
-    proc = (current or "").strip()
-    if proc and proc not in ("待确认", "相关"):
-        return proc
-    text = abnormal or ""
-    rules: list[tuple[tuple[str, ...], str]] = [
-        (("菲林擦花", "菲林擦伤", "菲林印", "菲林划伤", "定位菲林"), "外层线路"),
-        (("PAD", "偏位", "BGA", "图形偏移", "对位", "Mark"), "阻焊"),
-        (("过孔掉油", "掉油", "露铜", "VIA", "阻焊假性"), "阻焊"),
-        (("板厚", "厚度不合格", "厚度超差"), "压合"),
-        (("显影不净", "显影"), "外层线路"),
-        (("曝光曝反", "曝光不良"), "外层线路"),
-        (("钉床", "压伤"), "阻焊"),
-        (("板厚",), "压合"),
-        (("树脂塞孔",), "树脂塞孔"),
-        (("孔披锋", "披锋"), "FQC"),
-        (("槽孔", "漏锣"), "成型"),
-    ]
-    for keywords, label in rules:
-        if any(k in text for k in keywords):
-            return label
-    return proc
-
-
-def _build_d3_containment(ctx: dict, part_no: str) -> dict:
-    """D3 临时措施（可叠加，非互斥）：
-    - 有在制品 → 暂停主责工序 + 对在制品其它工序加严管控 + 全检
-    - 有出库 → 追溯/召回（含大批量/低不良率加严表述）
-    - 出货登记为空 → 按 WIP/库存范围全量排查
-    - 两者都有 → 在制与已出货分开处置；最后通知客户
-    """
-    items: list[str] = []
-    occurrence = _g(ctx, "occurrence_process") or "相关"
-    customer = _g(ctx, "customer_name")
-
-    wip = ctx.get("wip_status") if isinstance(ctx.get("wip_status"), dict) else {}
-    has_wip = bool(wip.get("has_wip"))
-    ship_qty = _parse_qty(ctx.get("shipment_quantity"))
-    defect_qty = _parse_qty(ctx.get("defect_quantity"))
-
-    if has_wip:
-        items.append(_d3_stop_line(ctx))
-        items.append(_d3_full_inspect_line(ctx, has_wip=True, occurrence=occurrence))
-    elif ship_qty > 0 or defect_qty > 0:
-        items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))
-
-    abnormal_blob = _g(ctx, "abnormal_reason") or _g(ctx, "problem_desc")
-    film_line = _d3_film_scratch_inspect_line(abnormal_blob)
-    if film_line and not any(k in i for k in ("放大镜", "限度样本", "擦花") for i in items):
-        items.append(film_line)
-    pad_line = _d3_pad_offset_inspect_line(abnormal_blob)
-    if pad_line and not any(k in i for k in ("X-RAY", "AOI", "PAD", "偏位") for i in items):
-        items.append(pad_line)
-    via_line = _d3_via_mask_inspect_line(abnormal_blob)
-    if via_line and not any("过孔" in i or "VIA" in i for i in items):
-        items.append(via_line)
-    thick_line = _d3_board_thickness_line(abnormal_blob)
-    if thick_line and not any("板厚" in i or "测厚" in i for i in items):
-        items.append(thick_line)
-
-    trace = _d3_shipment_trace_line(
-        ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty
-    )
-    if trace:
-        items.append(trace)
-    elif ship_qty <= 0:
-        items.append(_d3_empty_shipment_line(has_wip=has_wip))
-
-    if customer:
-        items.append(f"立即通知{customer}品质异常情况")
-    elif items:
-        items.append("通知客户品质异常情况")
-
-    if not items:
-        items = [
-            f"立即隔离异常批次，暂停该料号{occurrence}工序生产",
-            "对在制品及已产出产品进行100%全检",
-            _d3_empty_shipment_line(has_wip=False),
-            "通知客户品质异常情况",
-        ]
-
-    max_items = 6 if (has_wip and ship_qty > 0) or ship_qty >= LARGE_SHIPMENT_QTY else 5
-    return {"title": D3_TITLE, "items": _enrich_d3_items(items[:max_items], ctx)}
+_build_d3_containment = build_d3_containment
 
 
 def _apply_d1_d2_d3(ctx: dict, part_no: str, abnormal_reason: str) -> tuple[dict, str, list[str]]:
@@ -1005,14 +639,7 @@ def _apply_d1_d2_d3(ctx: dict, part_no: str, abnormal_reason: str) -> tuple[dict
 
     _dedupe_historical_cases(ctx)
 
-    occ = _g(ctx, "occurrence_process")
-    inferred = _infer_occurrence_process(abnormal_reason, occ)
-    if inferred and inferred != occ:
-        ctx["occurrence_process"] = inferred
-        if not _g(ctx, "duty_process"):
-            ctx["duty_process"] = inferred
-        if not _g(ctx, "excep_process"):
-            ctx["excep_process"] = inferred
+    apply_process_resolution(ctx, abnormal_reason)
 
     problem_summary = _build_problem_summary(part_no, abnormal_reason, ctx)
     has_mes = bool(_g(ctx, "defect_rate") or _is_real_mes_desc(_g(ctx, "problem_desc"), abnormal_reason))
@@ -1024,9 +651,12 @@ def _apply_d1_d2_d3(ctx: dict, part_no: str, abnormal_reason: str) -> tuple[dict
         "affected_qty": _g(ctx, "defect_quantity") or "见追溯报告",
     }
     ctx["d3_containment"] = _build_d3_containment(ctx, part_no)
+    patch_d2_d3_with_process(ctx, part_no, abnormal_reason)
 
     if not has_mes:
         warnings.append("未检测到 MES 客诉数据")
+    if not is_valid_process(_g(ctx, "occurrence_process")):
+        warnings.append("未能定位发生工序，D2/D4 将显示「待确认」")
 
     return ctx, problem_summary, warnings
 

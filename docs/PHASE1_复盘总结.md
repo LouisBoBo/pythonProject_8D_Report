@@ -43,6 +43,7 @@
 
 | 日期 | 事项 |
 |------|------|
+| 06-22 | **D3 规则引擎专项验收**（六条 Golden ≥89.6，见 [`D3围堵专项复盘.md`](D3围堵专项复盘.md)） |
 | 06-22 | Loop 金样本 #2 PAD 77→89 验收 |
 | 06-24 | v193 单轮基线 18/30；测试金字塔 L1/L3/L4 |
 | 06-25 | Dify API Key / ngrok BASE_URL 链路修通 |
@@ -85,13 +86,13 @@
 ### Dify 同步（改代码/Prompt 后）
 
 1. `compose_mes_sql.py` / `assemble_mes_bundle.py`（MES SQL 路径）
-2. `parse_data_bundle.py`
-3. `build_d4_context.dify.py`
-4. `parse_8d_json.py`
-5. `parse_evaluation_json.py`
-6. `compose_llm_prompt.py` / `prepare_revision_brief.py` / `agent_update_loop_state.py` / `finalize_agent_output.py`
-7. LLM Prompt：`system_pcb_8d.md`、`system_evaluate_8d.md`、`evaluate_report.md`
-8. 发布工作流；`.env` 的 `DIFY_8D_API_KEY` 与 Dify App API Key 一致
+2. `python3 scripts/build_dify_workflow_yaml.py`
+3. `parse_data_bundle.dify.py` · `build_d4_context.dify.py` · `parse_8d_json.dify.py`（含内联 `d3_containment_builder`）
+4. `parse_evaluation_json.py`
+5. `compose_llm_prompt.py` / `prepare_revision_brief.py` / `agent_update_loop_state.py` / `finalize_agent_output.py`
+6. LLM Prompt：`system_pcb_8d.md`、`system_evaluate_8d.md`、`evaluate_report.md`
+7. 粘贴 `.dify.py` 至对应节点；**发布** workflow
+8. `.env` 的 `DIFY_8D_API_KEY` 与 Dify App API Key 一致
 
 ### 日常测试
 
@@ -127,6 +128,7 @@ python3 scripts/batch_run_8d.py --tier l3 --dify-only --confirm-dify-sync --out 
 
 | 文档 | 用途 |
 |------|------|
+| [`D3围堵专项复盘.md`](D3围堵专项复盘.md) | **D3 Golden + 同步清单** |
 | [`8D批量测试用例.md`](8D批量测试用例.md) | 30 条用例、跑批命令 |
 | [`DIFY_LOOP_绑定核对单.md`](DIFY_LOOP_绑定核对单.md) | Loop 绑定验收 |
 | [`batch_results/batch_30_loop_release.md`](batch_results/batch_30_loop_release.md) | **一期 Loop 全量基线** |
@@ -141,7 +143,7 @@ python3 scripts/batch_run_8d.py --tier l3 --dify-only --confirm-dify-sync --out 
 
 以下文件已从仓库删除（结论已并入本文与 `batch_30_loop_release.md`）：
 
-- 发版前多次试跑报告（`batch_20260624_*`、`batch_30_phase1_*`、`batch_30_v195_*` 等）
+- 发版前多次试跑报告（`batch_20260624_*`、`batch_30_phase1_*`、`batch_30_v195_*`、`batch_20260626_*`、`batch_5_process_smoke.md` 等）
 - A/B 类调试批（`batch_fix_ab_*`）
 - 旧导出日志（`export_passed_log.txt`、`passed_8d_full_report.md`）
 - 废弃 Prompt `dify/prompts/generate_revise.md`（已由 `compose_llm_prompt.py` 替代）

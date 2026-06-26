@@ -67,6 +67,24 @@ SELECT TOP {n}
     p_out.CPROCESS_NAME AS outflow_process,
     e.CEXCEP_DESC AS problem_desc,
     e.COCCUR_DATE AS complaint_date,
+    (SELECT TOP 1 ws.CMO_LOT
+     FROM TBL_SFC_WS_LOG ws
+     INNER JOIN TBL_BD_ITEM i_ws ON i_ws.CID = ws.CITEM_ID AND i_ws.CSTATE = 'A'
+     LEFT JOIN TBL_BD_PROCESS p_ws ON p_ws.CID = ws.CPROCESS_ID
+     WHERE i_ws.CITEM_NO = e.CITEM_NO
+       AND p_excep.CPROCESS_NAME IS NOT NULL
+       AND (
+         p_ws.CPROCESS_NAME = p_excep.CPROCESS_NAME
+         OR CHARINDEX(p_ws.CPROCESS_NAME, p_excep.CPROCESS_NAME) > 0
+         OR CHARINDEX(p_excep.CPROCESS_NAME, p_ws.CPROCESS_NAME) > 0
+       )
+       AND e.COCCUR_DATE IS NOT NULL
+       AND ws.CSTART_TIME >= DATEADD(day, -7, CAST(e.COCCUR_DATE AS DATE))
+       AND ws.CSTART_TIME < DATEADD(day, 8, CAST(e.COCCUR_DATE AS DATE))
+     ORDER BY
+       CASE WHEN e.CBAD_QTY IS NOT NULL AND ws.CWORK_NUMBER = e.CBAD_QTY THEN 0 ELSE 1 END,
+       ABS(DATEDIFF(minute, ws.CSTART_TIME, e.COCCUR_DATE))
+    ) AS occurrence_lot,
     COALESCE(
         NULLIF(u_duty.CDISPLAY_NAME, ''),
         NULLIF(u_recv.CDISPLAY_NAME, ''),
