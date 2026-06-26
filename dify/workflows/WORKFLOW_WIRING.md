@@ -30,8 +30,10 @@
 
 ```mermaid
 flowchart LR
-  Start[开始] --> HTTP[HTTP data-bundle]
-  HTTP --> Parse[parse_data_bundle]
+  Start[开始] --> Compose[compose_mes_sql]
+  Compose --> SQL[rookie_excute_sql]
+  SQL --> Assemble[assemble_mes_bundle]
+  Assemble --> Parse[parse_data_bundle]
   Parse --> D4[build_d4_context]
   D4 --> LLM[LLM 润色 D4-D8]
   LLM --> ParseJson[parse_8d_json]
@@ -43,9 +45,11 @@ flowchart LR
 | 序号 | 节点 | 文件 / Prompt |
 |------|------|---------------|
 | 1 | 开始 | part_no, abnormal_reason |
-| 2 | HTTP data-bundle | FastAPI GET |
-| 3 | 解析 + D1/D2/D3 | `parse_data_bundle.py` |
-| 4 | 构建 D4 brief + 骨架 | `build_d4_context.py` |
+| 2 | compose MES SQL | `compose_mes_sql.py` |
+| 3 | SQL 插件 | rookie_text2data + `sql_one_shot` |
+| 4 | assemble | `assemble_mes_bundle.py` |
+| 5 | 解析 + D1/D2/D3 | `parse_data_bundle.py` |
+| 6 | 构建 D4 brief + 骨架 | `build_d4_context.py` |
 | 4b | **Prompt 路由（首轮/修订）** | `compose_llm_prompt.py` |
 | 5 | LLM 生成/修订 D4–D8 | `system_pcb_8d.md` + compose 输出 |
 | 6 | 解析 JSON（定稿） | `parse_8d_json.py` |

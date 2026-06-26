@@ -282,13 +282,14 @@ curl -X POST "http://localhost:8000/api/v1/reports/{id}/generate" \
 
 ## 3. MES `mes`
 
-从 CIMOM 数据库或 MES HTTP（GetPageData）只读查询品质数据。  
-环境变量 `MES_MOCK_MODE=true` 时使用内置 Mock，无需连库。
+从 CIMOM 数据库只读查询品质数据（`MES_MOCK_MODE=true` 时使用内置 Mock）。
+
+> **Dify 工作流（2026-06）：** 不经本 API，直连 SQL，见 [`dify/MES_SQL_接线.md`](../dify/MES_SQL_接线.md)。  
+> 以下接口 **保留**，供 Web 前端、本地脚本、批量探活。
 
 ### GET `/api/v1/mes/data-bundle`
 
-**作用：** 按料号聚合 MES 数据包（主客诉、历史客诉、物料信息、不良统计），供 **Dify HTTP 节点** 或生成前预览。  
-`part_no` 通过 **Query 传参**，便于 Dify Params 配置。
+**作用：** 按料号聚合 MES 数据包，供 **Web / 脚本** 或历史 HTTP 节点预览。
 
 **Query 参数：**
 
@@ -496,14 +497,10 @@ curl -H "X-API-Key: $API_KEY" \
 | MES_MOCK_MODE | `true` 使用 Mock 数据，不连 SQL Server |
 | MES_DB_HOST / PORT / NAME / USER / PASSWORD | CIMOM 数据库连接 |
 | MES_READONLY | `true` 时仅允许 SELECT |
-| MES_API_BASE | SQL 失败时 GetPageData HTTP 兜底地址 |
+| MES_API_BASE | SQL 失败时 GetPageData HTTP 兜底（FastAPI 内部，Dify 不用） |
 
 ---
 
-## Dify 外部 MES 接口（非本 FastAPI）
+## Dify MES 接入（非本 FastAPI）
 
-工作流内直连 MES，见 [`dify/mes_apis.md`](../dify/mes_apis.md)：
-
-| 接口 | 作用 |
-|------|------|
-| GetPageData | 按料号查询客诉异常列表（`data.Datas[]`） |
+Dify 工作流直连 CIMOM SQL，见 [`dify/MES_SQL_接线.md`](../dify/MES_SQL_接线.md)。

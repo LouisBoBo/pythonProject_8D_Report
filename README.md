@@ -1,6 +1,6 @@
 # PCB 品质 8D 报告生成系统
 
-基于 **Vue3 + Dify Workflow + MES HTTP + FastAPI（薄中台）** 的 PCB 品质 8D 报告自动生成与编辑系统。
+基于 **Vue3 + Dify Workflow + MES SQL + FastAPI（薄中台）** 的 PCB 品质 8D 报告自动生成与编辑系统。
 
 **项目总体方案（领导汇报）：** [`docs/项目总方案.md`](docs/项目总方案.md)  
 **技术落地细则（研发）：** [`docs/技术落地方案.md`](docs/技术落地方案.md)  
@@ -15,7 +15,7 @@
 ```
 用户输入料号+异常说明
     → Dify Loop：
-        HTTP data-bundle → parse_data_bundle（D1/D2/D3）
+        compose_mes_sql → SQL插件 → assemble → parse_data_bundle（D1/D2/D3）
         → build_d4_context（规则库 + report_skeleton）
         → [R1 润色 / R2 修订] LLM → parse_8d_json（定稿）
         → LLM 专业评估 → prepare_revision_brief（不合格则修订）
@@ -23,7 +23,8 @@
     → FastAPI 存报告 / Web 编辑 / Word 导出
 ```
 
-- **MES 数据：** 一次 `GET /mes/data-bundle`（客诉 + D1 团队 + WIP + 出货数量）
+- **MES 数据（Dify）：** `compose_mes_sql` + rookie_text2data 直连 CIMOM，见 [`dify/MES_SQL_接线.md`](dify/MES_SQL_接线.md)
+- **MES 数据（Web/脚本）：** `GET /mes/data-bundle`（FastAPI 保留）
 - **D1/D2/D3：** `parse_data_bundle.py` 代码映射，不经过 LLM
 - **D4 brief：** `build_d4_context` + `d4_defect_rules.yaml`（v1.9.5）
 - **D4–D8 定稿：** LLM 润色/修订 + `parse_8d_json.py` 骨架合并（见 [`docs/8D定稿规范.md`](docs/8D定稿规范.md)）
@@ -32,7 +33,7 @@
 ## 功能
 
 - 输入料号 + 异常说明，一键生成 D1–D8
-- Dify 工作流内 HTTP 拉取 FastAPI data-bundle（含 D1 团队）
+- Dify 工作流内 **SQL 插件直连 MES**（无需 FastAPI/ngrok）
 - Web 分步表单编辑、自动保存、Word 导出
 - 未配置 Dify API Key 时 Mock 兜底（本地演示）
 

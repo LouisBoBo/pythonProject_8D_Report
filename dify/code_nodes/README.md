@@ -14,43 +14,76 @@
 
 ---
 
-## 推荐链路（Loop 智能体，一期定稿）
+## 推荐链路（Loop 智能体，2026-06 定稿）
 
 ```
-开始 → HTTP data-bundle → parse_data_bundle → build_d4_context
+开始 → compose_mes_sql → rookie_excute_sql → assemble_mes_bundle → parse_data_bundle
+  → build_d4_context
   → [Loop] compose → LLM → parse_8d_json → LLM评估 → parse_evaluation_json
        → prepare_revision_brief → agent_update_loop_state → Assigner
   → finalize → 结束
 ```
 
+**MES 接线详解：** [`../MES_SQL_接线.md`](../MES_SQL_接线.md)
+
 **架构要点：**
 
 | 阶段 | 负责 | 说明 |
 |------|------|------|
-| D1–D3 | `parse_data_bundle` + MES | 代码生成 |
+| MES 查询 | compose + SQL 插件 + assemble | 直连 CIMOM，不经 FastAPI |
+| D1–D3 | `parse_data_bundle` | 代码映射 |
 | D4 骨架 | `build_d4_context` | YAML → `report_skeleton` |
 | R1/R2 | `compose_llm_prompt` + LLM | 润色 / 按 brief 修订 |
 | 定稿 | `parse_8d_json` | skeleton merge；R2 不 patch；D7/D8 冻结 |
 | 评估 | LLM + `parse_evaluation_json` | 纯加权，无抬分 |
 | 修订 | `prepare_revision_brief` | 不合格 → brief + targets |
 
-**Loop 批量基线（2026-06-25）：** **30/30 合格** → [`docs/batch_results/batch_30_loop_release.md`](../../docs/batch_results/batch_30_loop_release.md)  
-**单轮对照：** [`batch_30_v193.md`](../../docs/batch_results/batch_30_v193.md)（18/30）
+**Loop 批量基线（2026-06-25）：** **30/30 合格** → [`docs/batch_results/batch_30_loop_release.md`](../../docs/batch_results/batch_30_loop_release.md)
 
-**主流程代码节点（9 个）：**  
-`parse_data_bundle` · `build_d4_context` · `compose_llm_prompt` · LLM · `parse_8d_json` · LLM评估 · `parse_evaluation_json` · `prepare_revision_brief` · `agent_update_loop_state` · `finalize_agent_output`
+**主流程代码节点（11 个）：**  
+`compose_mes_sql` · `assemble_mes_bundle` · `parse_data_bundle` · `build_d4_context` · `compose_llm_prompt` · LLM · `parse_8d_json` · LLM评估 · `parse_evaluation_json` · `prepare_revision_brief` · `agent_update_loop_state` · `finalize_agent_output`
 
-**备用：** `parse_mes_item.py`（无 data-bundle 时）· `build_d4_context.py`（本地/后端，非 Dify 粘贴版）
+**备用：** `build_d4_context.py`（本地/FastAPI，非 Dify 粘贴版）
+
+---
+
+## 0. 生成 MES SQL — `compose_mes_sql.py` ★
+
+| 入参 | 类型 | 必填 | 绑定 |
+|------|------|------|------|
+| part_no | string | 是 | 开始.part_no |
+| abnormal_reason | string | 否 | 开始.abnormal_reason |
+
+| 出参 | 类型 | 说明 |
+|------|------|------|
+| **sql_one_shot** | string | 绑 rookie_excute_sql |
+| sql_list | array | 多条 SQL 备用 |
+| message | string | 成功 / 失败 |
+
+---
+
+## 0b. 组装 data-bundle — `assemble_mes_bundle.py` ★
+
+| 入参 | 类型 | 必填 | 绑定 |
+|------|------|------|------|
+| part_no | string | 是 | 开始 |
+| abnormal_reason | string | 是 | 开始 |
+| sql_one_shot_result | string/object | 是 | SQL 插件整段输出 |
+
+| 出参 | 类型 | 说明 |
+|------|------|------|
+| **bundle_body** | string | → parse_data_bundle |
+| message | string | 成功 / 失败 |
 
 ---
 
 ## 1. 解析 data-bundle（含 D1/D2/D3）— `parse_data_bundle.py` ★
 
-接在 **FastAPI data-bundle** 或 **MES GetPageData** HTTP 节点之后。
+接在 **assemble.bundle_body** 或 **FastAPI data-bundle**（Web/脚本）之后。
 
 | 入参 | 类型 | 必填 | 绑定来源 | 说明 |
 |------|------|------|----------|------|
-| `bundle_body` | string/object | 是 | HTTP 节点输出 | 绑 HTTP.body 或整段 HTTP 输出（含 `body`/`status_code` 会自动剥掉） |
+| `bundle_body` | string/object | 是 | assemble 或 HTTP.body | data-bundle JSON |
 | `part_no` | string | 是 | 开始.part_no | 用户料号 |
 | `abnormal_reason` | string | 是 | 开始.abnormal_reason | 用户异常说明 |
 
@@ -152,30 +185,11 @@
 
 改 YAML 后务必：`python3 scripts/build_dify_workflow_yaml.py`
 
-**一期案例库：** `GET /mes/data-bundle` 含 `similar_cases` → `mes_context` → `d4_context`（结构化检索，非 RAG）
+**一期案例库（FastAPI 路径）：** `GET /mes/data-bundle` 含 `similar_cases`；Dify SQL 路径暂无此字段。
 
 ---
 
-## 3. 解析 MES 物料（直连 MES 备用）— `parse_mes_item.py`
-
-未走 FastAPI data-bundle、仅直连 **GetPageData** 时使用。**不含 D1 团队与 D3**（无 WIP/出货聚合），生产请走 data-bundle。
-
-| 入参 | 类型 | 必填 | 绑定来源 |
-|------|------|------|----------|
-| `mes_body` | string | 是 | MES HTTP.body |
-| `part_no` | string | 是 | 开始.part_no |
-| `abnormal_reason` | string | 是 | 开始.abnormal_reason |
-
-| 出参 | 类型 | 说明 |
-|------|------|------|
-| `mes_context` | string | JSON 字符串 → LLM |
-| `message` | string | 成功 / 失败原因 |
-
-字段说明见 [`../mes_apis.md`](../mes_apis.md)。
-
----
-
-## 4. 解析 JSON / 定稿 — `parse_8d_json.py` ★
+## 3. 解析 JSON / 定稿 — `parse_8d_json.py` ★
 
 定稿规范：[`docs/8D定稿规范.md`](../../docs/8D定稿规范.md) · D4 细则 [`docs/D4定稿规范.md`](../../docs/D4定稿规范.md)
 

@@ -1310,7 +1310,7 @@ class MesAdapter:
             i.CITEM_SPEC AS item_spec,
             c.CUSTOMER_NAME AS customer_name
         FROM TBL_BD_ITEM i
-        LEFT JOIN TBL_BD_CUSTOMER c ON c.CUSTOMER_NO = i.CCUSTOMER_CODE
+        LEFT JOIN TBL_BD_CUSTOMER c ON c.CUSTOMER_NO = i.CUSTOMER_CODE
         WHERE i.CITEM_NO = ?
         """
         with _mes_connection() as conn:

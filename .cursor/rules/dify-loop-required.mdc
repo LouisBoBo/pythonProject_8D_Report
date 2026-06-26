@@ -14,7 +14,7 @@ alwaysApply: true
 ## 标准链路
 
 ```
-开始 → HTTP data-bundle → parse_data_bundle → build_d4_context
+开始 → compose_mes_sql → SQL插件 → assemble → parse_data_bundle → build_d4_context
   → Loop[
       compose(绑 Loop 变量) → LLM → parse_8d_json(绑 Loop.agent_round)
       → LLM评估 → parse_evaluation

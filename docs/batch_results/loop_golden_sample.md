@@ -18,16 +18,16 @@
 | **工序** | 阻焊 |
 | **不良率** | 21.2% |
 | **D3 场景** | 仅出货（无 WIP，出货 324PNL） |
-| **数据环境** | 本机 FastAPI + **真实 MES** + Dify 经 **ngrok**（2026-06-22 验收） |
+| **数据环境** | Dify **SQL 插件直连 MES**（2026-06）；FastAPI 探活见下 |
 
 ```bash
-# 本机探活（真实 MES，不经过 ngrok）
+# FastAPI 探活（可选，不经 Dify）
 curl -G "http://127.0.0.1:8000/api/v1/mes/data-bundle" \
   -H "X-API-Key: ${API_KEY}" \
   --data-urlencode "part_no=A36P04K18871A0" \
   --data-urlencode "abnormal_reason=PAD位偏移"
 
-# Dify 侧仍走 https://{{#env.BASE_URL#}}/...（ngrok 域名）
+# Dify 侧：compose → sql_one_shot → assemble（见 dify/MES_SQL_接线.md）
 ```
 
 Dify「开始」节点填上表两字段即可复现。

@@ -14,7 +14,7 @@
 | 专业评估合格 | ≥85 分 | Loop 全量 **30/30**（v193 单轮 18/30） |
 | 批量合格率 | ≥80%（24/30） | **100%**（评估偏宽，见 §4） |
 | 智能体闭环 | R1 润色 → 评估 → R2 修订 | **已验收**（金样本 + 全量） |
-| MES 接入 | data-bundle | 本机 FastAPI + ngrok → 真实 MES |
+| MES 接入 | Dify SQL 插件直连 CIMOM | FastAPI data-bundle 保留（Web/脚本） |
 
 ---
 
@@ -22,16 +22,12 @@
 
 ```
 开始(part_no, abnormal_reason, max_agent_rounds)
-  → HTTP data-bundle (ngrok → FastAPI → MES)
-  → parse_data_bundle (D1/D2/D3)
+  → compose_mes_sql → SQL插件 → assemble → parse_data_bundle (D1/D2/D3)
   → build_d4_context (规则骨架 + report_skeleton)
-  → [Loop]
-       compose → LLM 生成 → parse_8d_json
-       → LLM 评估 → parse_evaluation_json
-       → prepare_revision_brief → update_loop_state → Assigner
-       break: qualified == 合格
-  → finalize → 结束(report_json, total_score, qualified, …)
+  → [Loop] … → finalize → 结束
 ```
+
+> **2026-06 更新：** Dify 改 SQL 直连，不再依赖 ngrok + HTTP data-bundle。详见 [`dify/MES_SQL_接线.md`](../dify/MES_SQL_接线.md)。
 
 **职责分界：**
 
@@ -67,27 +63,35 @@
 - LLM 评估 R1 校准偏宽（均分 +3.4 vs v193）；9 条整 90.0 有模板感
 - 多数案 R1 即过（~26s），Loop 修订参与约 6/30
 - B 类边界案（#7 85.1）单次跑批可能波动
-- ngrok + 本机 FastAPI 为过渡方案，生产须内网部署
 
 **一期发版口径（推荐）：**
 
 - 功能：**系统可交付 8D 报告** ✅
 - 分数：作参考，不以单次 30/30 等同现场审计
 
+- ngrok + 本机 FastAPI 为一期过渡方案；**2026-06 已改 Dify SQL 直连**
+
 ---
 
 ## 5. 运维清单
 
+### MES SQL 接入（2026-06 完成）
+
+- `compose_mes_sql.py` + `assemble_mes_bundle.py` + rookie_text2data
+- 金样本 `A36P04K18871A0` / PAD位偏移 已验证
+- FastAPI `/mes/data-bundle` **保留**（Web、批量脚本）
+- 接线：[`dify/MES_SQL_接线.md`](../dify/MES_SQL_接线.md)
+
 ### Dify 同步（改代码/Prompt 后）
 
-1. `parse_data_bundle.py`
-2. `build_d4_context.dify.py`
-3. `parse_8d_json.py`
-4. `parse_evaluation_json.py`
-5. `compose_llm_prompt.py` / `prepare_revision_brief.py` / `agent_update_loop_state.py` / `finalize_agent_output.py`
-6. LLM Prompt：`system_pcb_8d.md`、`system_evaluate_8d.md`、`evaluate_report.md`
-7. 环境变量 `BASE_URL`（ngrok 域名）、发布工作流
-8. `.env` 的 `DIFY_8D_API_KEY` 与 Dify App API Key 一致
+1. `compose_mes_sql.py` / `assemble_mes_bundle.py`（MES SQL 路径）
+2. `parse_data_bundle.py`
+3. `build_d4_context.dify.py`
+4. `parse_8d_json.py`
+5. `parse_evaluation_json.py`
+6. `compose_llm_prompt.py` / `prepare_revision_brief.py` / `agent_update_loop_state.py` / `finalize_agent_output.py`
+7. LLM Prompt：`system_pcb_8d.md`、`system_evaluate_8d.md`、`evaluate_report.md`
+8. 发布工作流；`.env` 的 `DIFY_8D_API_KEY` 与 Dify App API Key 一致
 
 ### 日常测试
 
@@ -101,8 +105,8 @@ python3 scripts/batch_run_8d.py --tier l3 --dify-only --confirm-dify-sync --out 
 
 ### 跑批前环境
 
-- 本机 `uvicorn` + `ngrok http 8000`
-- Dify `BASE_URL` = 当前 ngrok 域名（无 `https://`）
+- Dify 工作流：SQL 插件连 MES（见 MES_SQL_接线）
+- 本地脚本探活（可选）：`uvicorn` + `curl /mes/data-bundle`
 
 ---
 
@@ -110,10 +114,10 @@ python3 scripts/batch_run_8d.py --tier l3 --dify-only --confirm-dify-sync --out 
 
 | 项 | 说明 |
 |----|------|
-| FastAPI 上内网服务器 | 去掉 ngrok |
+| FastAPI 上内网服务器 | Web 前端部署（Dify 已不依赖） |
 | 评估 Prompt 收紧 | 禁止多节全 9.0；`[待现场确认]` 上限 |
 | B 类 10 条复跑中位数 | 稳定性验证 |
-| HTTP 节点 Query 中文 URL 编码 | 避免裸 UTF-8 query |
+| HTTP 节点 Query 中文 URL 编码 | ~~Dify 已改 SQL 直连，可关闭~~ |
 | `#19` 规则别名 | L1 规则匹配 29/30 |
 | Web 前端与 Dify Loop 对接 | 产品化 |
 
@@ -128,6 +132,7 @@ python3 scripts/batch_run_8d.py --tier l3 --dify-only --confirm-dify-sync --out 
 | [`batch_results/batch_30_loop_release.md`](batch_results/batch_30_loop_release.md) | **一期 Loop 全量基线** |
 | [`batch_results/batch_30_v193.md`](batch_results/batch_30_v193.md) | 单轮对照基线 |
 | [`batch_results/loop_golden_sample.md`](batch_results/loop_golden_sample.md) | 金样本 trace |
+| [`dify/MES_SQL_接线.md`](../dify/MES_SQL_接线.md) | **Dify MES SQL 接线（当前生产）** |
 | [`dify/code_nodes/README.md`](../dify/code_nodes/README.md) | 节点 IO |
 
 ---

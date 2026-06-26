@@ -25,8 +25,10 @@ compose 的 `report_skeleton_json` → **build_d4.report_skeleton_json**（勿�
 
 ```mermaid
 flowchart TB
-  S[开始] --> H[HTTP data-bundle]
-  H --> P[parse_data_bundle]
+  S[开始] --> C[compose_mes_sql]
+  C --> SQL[rookie_excute_sql]
+  SQL --> A[assemble_mes_bundle]
+  A --> P[parse_data_bundle]
   P --> D4[build_d4_context]
   D4 --> L[Loop 智能体]
 

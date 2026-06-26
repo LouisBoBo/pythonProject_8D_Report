@@ -1,9 +1,9 @@
 """Dify 代码节点：解析 data-bundle + 映射 D1/D2/D3 — parse_data_bundle
 
-HTTP data-bundle 一次请求，本节点一次搞定：
-  1. 剥 Dify HTTP 外层（body / status_code）
-  2. 解析 FastAPI data-bundle 或 MES GetPageData
-  3. 映射 D1 团队、D2 问题描述、D3 临时措施（TBL_SFC_WIP + CSHIPMENT_QTY）
+接 assemble.bundle_body（Dify SQL 路径）或 FastAPI data-bundle（Web/脚本）。
+  1. 剥 Dify HTTP/SQL 插件外层
+  2. 解析 data-bundle JSON
+  3. 映射 D1 团队、D2 问题描述、D3 临时措施
 
 【入参】
   bundle_body       string/object  必填  HTTP 节点输出或 HTTP.body
