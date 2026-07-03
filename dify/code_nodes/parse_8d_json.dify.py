@@ -800,6 +800,112 @@ def _distinct_pending_list(pending: list[str], d4_ctx: dict[str, Any]) -> list[s
     return out[:6]
 
 
+def _is_mes_verified_pending(text: str) -> bool:
+    return _as_str(text).startswith("已核对MES")
+
+
+def _pending_for_field_tags(pending: list[str]) -> list[str]:
+    """已核对 MES 事实只进正文/pending 列表，不再包进 [待现场确认:…]。"""
+    return [p for p in pending if not _is_mes_verified_pending(p)]
+
+
+def _compact_param_value_l2(val: str, max_len: int = 18) -> str:
+    s = (val or "").strip()
+    if len(s) <= max_len:
+        return s
+    return s[: max_len - 1] + "…"
+
+
+def _compact_ws_params_for_l2(params: list[dict], abnormal_reason: str = "") -> str:
+    priority = ("上压力", "下压力", "压力", "PIN", "钉床", "对位", "平整", "治具", "显影")
+    skip = ("油墨", "批号", "颜色", "备注")
+    scored: list[tuple[int, str]] = []
+    for p in params:
+        if not isinstance(p, dict):
+            continue
+        name = _as_str(p.get("param_name"))
+        val = _as_str(p.get("param_value"))
+        if not name or not val:
+            continue
+        score = 0
+        for i, kw in enumerate(priority):
+            if kw in name:
+                score += 200 - i * 10
+        for kw in ("钉床", "压伤", "压力", "PIN"):
+            if kw in abnormal_reason and kw in name:
+                score += 40
+        if any(s in name for s in skip):
+            score -= 80
+        scored.append((score, f"{name}={_compact_param_value_l2(val)}"))
+    if not scored:
+        return ""
+    scored.sort(key=lambda x: x[0], reverse=True)
+    picked: list[str] = []
+    seen: set[str] = set()
+    for score, part in scored:
+        if score < 0:
+            continue
+        name = part.split("=", 1)[0]
+        if name in seen:
+            continue
+        seen.add(name)
+        picked.append(part)
+        if len(picked) >= 4:
+            break
+    if not picked:
+        picked = [p for _, p in scored[:4]]
+    text = "，".join(picked)
+    return text[:68] + "…" if len(text) > 68 else text
+
+
+def _mes_batch_l2_tag(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:
+    """L2 用精简版报工参数（优先 ws_params_text_l2）。"""
+    abnormal = _as_str(mes_ctx.get("abnormal_reason") or mes_ctx.get("problem_desc"))
+    ev = d4_ctx.get("mes_batch_evidence")
+    if isinstance(ev, dict) and ev.get("has_data"):
+        params = _as_str(ev.get("ws_params_text_l2") or ev.get("ws_params_text"))
+        eq = _as_str(ev.get("equipment_l2"))
+        if params:
+            if eq and len(params) + len(eq) + 1 <= 68:
+                return _canonical_evidence_tag("MES", f"{params}@{eq}"[:72])
+            return _canonical_evidence_tag("MES", params[:72])
+        ws = _as_str(ev.get("ws_log_summary_l2") or ev.get("ws_log_summary"))
+        if ws:
+            return _canonical_evidence_tag("MES", ws[:48])
+    batch = mes_ctx.get("batch_trace") if isinstance(mes_ctx.get("batch_trace"), dict) else {}
+    if batch.get("has_data"):
+        compact = _compact_ws_params_for_l2(
+            [p for p in (batch.get("ws_params_at_occurrence") or []) if isinstance(p, dict)],
+            abnormal,
+        )
+        if compact:
+            return _canonical_evidence_tag("MES", compact[:72])
+    return ""
+
+
+def _mes_batch_ipqc_l3_tag(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:
+    ev = d4_ctx.get("mes_batch_evidence")
+    if isinstance(ev, dict) and ev.get("ipqc_l3_tag"):
+        raw = _as_str(ev.get("ipqc_l3_tag"))
+        if raw.startswith("[") and raw.endswith("]"):
+            inner = raw[1:-1]
+            if ":" in inner:
+                kind, detail = inner.split(":", 1)
+                return _canonical_evidence_tag(kind, detail)
+        return raw
+    fn = globals().get("mes_ipqc_l3_tag")
+    batch = mes_ctx.get("batch_trace") if isinstance(mes_ctx.get("batch_trace"), dict) else {}
+    if callable(fn) and batch.get("has_data"):
+        raw = _as_str(fn(batch))
+        if raw.startswith("[") and raw.endswith("]"):
+            inner = raw[1:-1]
+            if ":" in inner:
+                kind, detail = inner.split(":", 1)
+                return _canonical_evidence_tag(kind, detail)
+        return raw
+    return ""
+
+
 def _assign_middle_evidence_tags(
     middle_count: int,
     pending: list[str],
@@ -1367,9 +1473,16 @@ def _ensure_d4_evidence_tags(
     if not why_chain:
         return why_chain
     pending = _distinct_pending_list(_pending_list(d4_ctx), d4_ctx)
+    pending_for_tags = _pending_for_field_tags(pending)
     total = len(why_chain)
     middle_count = max(0, total - 2)
-    middle_tags = _assign_middle_evidence_tags(middle_count, pending)
+    middle_tags = _assign_middle_evidence_tags(middle_count, pending_for_tags)
+    mes_l2 = _mes_batch_l2_tag(d4_ctx, mes_ctx)
+    mes_ipqc_l3 = _mes_batch_ipqc_l3_tag(d4_ctx, mes_ctx)
+    if mes_l2 and middle_count >= 1:
+        middle_tags[0] = mes_l2
+    if mes_ipqc_l3 and middle_count >= 2:
+        middle_tags[1] = mes_ipqc_l3
     out: list[dict[str, str]] = []
     mid_ptr = 0
     for idx, step in enumerate(why_chain):
@@ -2163,6 +2276,442 @@ def _occurrence_from_d4_ctx(d4_ctx: dict[str, Any]) -> str:
     return _process_from_d4_context(d4_ctx)
 
 
+def _bt_g(row: dict | None, *keys: str, default: str = "") -> str:
+    if not row:
+        return default
+    for key in keys:
+        for variant in (key, key.lower(), key.upper()):
+            if variant in row and row[variant] is not None:
+                s = str(row[variant]).strip()
+                if s and s.lower() != "null":
+                    return s
+    return default
+
+
+def _normalize_process_label(text: str) -> str:
+    return (text or "").strip().replace("工序", "")
+
+
+def process_name_matches(focus: str, process_name: str) -> bool:
+    f = _normalize_process_label(focus)
+    p = _normalize_process_label(process_name)
+    if not f or not p:
+        return False
+    return f in p or p in f
+
+
+def _lot_match(row: dict, occurrence_lot: str) -> bool:
+    lot = _bt_g(row, "mo_lot")
+    return bool(lot) and lot == occurrence_lot
+
+
+def _process_match(row: dict, occurrence_process: str) -> bool:
+    proc = _bt_g(row, "process_name")
+    return bool(proc) and process_name_matches(occurrence_process, proc)
+
+
+def build_batch_trace(
+    *,
+    occurrence_lot: str,
+    occurrence_process: str,
+    ws_log_rows: list[dict],
+    ws_param_rows: list[dict],
+    inspect_rows: list[dict],
+    package_rows: list[dict],
+) -> dict[str, Any]:
+    lot = (occurrence_lot or "").strip()
+    proc = (occurrence_process or "").strip()
+    empty: dict[str, Any] = {
+        "occurrence_lot": lot,
+        "occurrence_process": proc,
+        "ws_log_at_occurrence": [],
+        "ws_params_at_occurrence": [],
+        "ipqc_at_occurrence": [],
+        "packages_for_lot": [],
+        "has_data": False,
+    }
+    if not lot:
+        return empty
+
+    ws_logs = [
+        r for r in ws_log_rows
+        if _lot_match(r, lot) and (not proc or _process_match(r, proc))
+    ][:8]
+
+    ws_log_ids = {_bt_g(r, "ws_log_id") for r in ws_logs if _bt_g(r, "ws_log_id")}
+    ws_params: list[dict] = []
+    seen_params: set[str] = set()
+    for row in ws_param_rows:
+        if _bt_g(row, "mo_lot") != lot:
+            continue
+        if proc and not _process_match(row, proc):
+            continue
+        ws_id = _bt_g(row, "ws_log_id")
+        if ws_log_ids and ws_id and ws_id not in ws_log_ids:
+            continue
+        name = _bt_g(row, "param_name")
+        if not name or name in ("备注",) or name in seen_params:
+            continue
+        seen_params.add(name)
+        ws_params.append({
+            "param_name": name,
+            "param_value": _bt_g(row, "param_value"),
+            "standard_value": _bt_g(row, "standard_value"),
+            "result": _bt_g(row, "result"),
+            "process_name": _bt_g(row, "process_name"),
+        })
+        if len(ws_params) >= 12:
+            break
+
+    ipqc = [
+        r for r in inspect_rows
+        if _lot_match(r, lot) and (not proc or _process_match(r, proc))
+    ][:6]
+
+    packages = [r for r in package_rows if _lot_match(r, lot)][:10]
+
+    has_data = bool(ws_logs or ws_params or ipqc or packages)
+    return {
+        "occurrence_lot": lot,
+        "occurrence_process": proc,
+        "ws_log_at_occurrence": ws_logs,
+        "ws_params_at_occurrence": ws_params,
+        "ipqc_at_occurrence": ipqc,
+        "packages_for_lot": packages,
+        "has_data": has_data,
+    }
+
+
+def summarize_ws_log_line(row: dict) -> str:
+    parts = [
+        _bt_g(row, "equipment_name"),
+        _bt_g(row, "shift"),
+        f"操作员{_bt_g(row, 'operator_id')}" if _bt_g(row, "operator_id") else "",
+        _bt_g(row, "start_time"),
+        f"{_bt_g(row, 'work_qty')}PNL" if _bt_g(row, "work_qty") else "",
+    ]
+    return "，".join(p for p in parts if p)
+
+
+_L2_PARAM_PRIORITY = (
+    "上压力",
+    "下压力",
+    "压力",
+    "PIN",
+    "钉床",
+    "对位",
+    "平整",
+    "治具",
+    "显影",
+)
+_L2_PARAM_SKIP = ("油墨", "批号", "颜色", "备注")
+
+
+def _compact_param_value(val: str, max_len: int = 18) -> str:
+    s = (val or "").strip()
+    if len(s) <= max_len:
+        return s
+    return s[: max_len - 1] + "…"
+
+
+def _l2_param_score(name: str, abnormal_reason: str = "") -> int:
+    score = 0
+    for i, kw in enumerate(_L2_PARAM_PRIORITY):
+        if kw in name:
+            score += 200 - i * 10
+    abn = abnormal_reason or ""
+    for kw in ("钉床", "压伤", "压力", "PIN"):
+        if kw in abn and kw in name:
+            score += 40
+    if any(skip in name for skip in _L2_PARAM_SKIP):
+        score -= 80
+    return score
+
+
+def compact_ws_params_for_l2(
+    params: list[dict],
+    abnormal_reason: str = "",
+    *,
+    max_items: int = 4,
+    max_chars: int = 68,
+) -> str:
+    """L2 证据标注：优先压力/PIN 类参数，控制总长度。"""
+    scored: list[tuple[int, str]] = []
+    for p in params:
+        if not isinstance(p, dict):
+            continue
+        name = _bt_g(p, "param_name")
+        val = _bt_g(p, "param_value")
+        if not name or not val:
+            continue
+        part = f"{name}={_compact_param_value(val)}"
+        scored.append((_l2_param_score(name, abnormal_reason), part))
+    if not scored:
+        return ""
+    scored.sort(key=lambda x: x[0], reverse=True)
+    picked: list[str] = []
+    seen_names: set[str] = set()
+    for score, part in scored:
+        if score < 0:
+            continue
+        name = part.split("=", 1)[0]
+        if name in seen_names:
+            continue
+        seen_names.add(name)
+        picked.append(part)
+        if len(picked) >= max_items:
+            break
+    if not picked:
+        picked = [p for _, p in scored[:max_items]]
+    text = "，".join(picked)
+    if len(text) > max_chars:
+        text = text[: max_chars - 1] + "…"
+    return text
+
+
+def compact_ws_log_for_l2(ws_log_lines: list[str], max_chars: int = 48) -> str:
+    if not ws_log_lines:
+        return ""
+    text = ws_log_lines[0]
+    if len(text) > max_chars:
+        return text[: max_chars - 1] + "…"
+    return text
+
+
+def compact_equipment_for_l2(ws_logs: list[dict], max_chars: int = 20) -> str:
+    for row in ws_logs:
+        if not isinstance(row, dict):
+            continue
+        eq = _bt_g(row, "equipment_name")
+        if eq:
+            return eq[: max_chars - 1] + "…" if len(eq) > max_chars else eq
+    return ""
+
+
+def summarize_packages_detail(packages: list[dict]) -> dict[str, Any]:
+    rows = [r for r in packages if isinstance(r, dict)]
+    if not rows:
+        return {"has_packages": False}
+
+    pkg_qty = 0.0
+    statuses: list[str] = []
+    status_counts: dict[str, int] = {}
+    barcodes: list[str] = []
+    outbound_count = 0
+
+    for row in rows:
+        try:
+            pkg_qty += float(row.get("qty") or 0)
+        except (TypeError, ValueError):
+            pass
+        st = _bt_g(row, "inventory_status_label")
+        if st:
+            status_counts[st] = status_counts.get(st, 0) + 1
+            if st not in statuses:
+                statuses.append(st)
+            if st == "已出库":
+                outbound_count += 1
+        bc = _bt_g(row, "barcode")
+        if bc and bc not in barcodes:
+            barcodes.append(bc)
+
+    qty_text = str(int(pkg_qty)) if pkg_qty == int(pkg_qty) else str(pkg_qty)
+    count = len(rows)
+    status_part = "、".join(f"{k}×{v}" for k, v in status_counts.items())
+
+    barcode_hint = ""
+    if barcodes:
+        barcode_hint = (
+            f"条码{barcodes[0]}"
+            if len(barcodes) == 1
+            else f"条码{barcodes[0]}等{count}箱"
+        )
+
+    detail_d3 = f"包装{count}箱约{qty_text}PNL"
+    if barcode_hint or status_part:
+        inner = "，".join(p for p in (barcode_hint, status_part) if p)
+        detail_d3 = f"{detail_d3}（{inner}）"
+
+    package_summary = f"包装登记约{qty_text}PNL"
+    if statuses:
+        package_summary += f"（{'、'.join(statuses)}）"
+
+    return {
+        "has_packages": True,
+        "pkg_count": count,
+        "pkg_qty": pkg_qty,
+        "qty_text": qty_text,
+        "outbound_count": outbound_count,
+        "statuses": statuses,
+        "status_summary": status_part,
+        "barcode_hint": barcode_hint,
+        "detail_d3": detail_d3,
+        "package_summary": package_summary,
+    }
+
+
+def package_shipment_context(ctx: dict[str, Any]) -> dict[str, Any]:
+    batch_trace = ctx.get("batch_trace") if isinstance(ctx.get("batch_trace"), dict) else {}
+    packages = batch_trace.get("packages_for_lot") or []
+    info = summarize_packages_detail(packages)
+    if info.get("has_packages"):
+        lot = _bt_g(batch_trace, "occurrence_lot")
+        if not lot:
+            lot = str(ctx.get("occurrence_lot") or "").strip()
+        info["occurrence_lot"] = lot
+    return info
+
+
+def summarize_batch_trace(trace: dict[str, Any], abnormal_reason: str = "") -> dict[str, Any]:
+    if not trace or not trace.get("has_data"):
+        return {"has_data": False}
+
+    ws_logs = trace.get("ws_log_at_occurrence") or []
+    params = trace.get("ws_params_at_occurrence") or []
+    ipqc = trace.get("ipqc_at_occurrence") or []
+    packages = trace.get("packages_for_lot") or []
+
+    ws_log_lines = [summarize_ws_log_line(r) for r in ws_logs if isinstance(r, dict)]
+    param_parts = [
+        f"{_bt_g(p, 'param_name')}={_bt_g(p, 'param_value')}"
+        for p in params
+        if isinstance(p, dict) and _bt_g(p, "param_name") and _bt_g(p, "param_value")
+    ]
+    param_dicts = [p for p in params if isinstance(p, dict)]
+    params_l2 = compact_ws_params_for_l2(param_dicts, abnormal_reason)
+    ws_log_l2 = compact_ws_log_for_l2(ws_log_lines)
+
+    ipqc_lines: list[str] = []
+    for row in ipqc:
+        if not isinstance(row, dict):
+            continue
+        label = _bt_g(row, "inspect_type_label") or _bt_g(row, "inspect_type")
+        result = _bt_g(row, "result_label") or _bt_g(row, "result_code")
+        when = _bt_g(row, "inspect_time")
+        ipqc_lines.append(f"{label}{result}（{when}）" if when else f"{label}{result}")
+
+    pkg_info = summarize_packages_detail(packages)
+    package_summary = pkg_info.get("package_summary") or ""
+    equipment_l2 = compact_equipment_for_l2(ws_logs)
+    ipqc_l3 = mes_ipqc_l3_tag(trace)
+
+    return {
+        "has_data": True,
+        "occurrence_lot": _bt_g(trace, "occurrence_lot"),
+        "occurrence_process": _bt_g(trace, "occurrence_process"),
+        "ws_log_summary": "；".join(ws_log_lines[:4]),
+        "ws_log_summary_l2": ws_log_l2,
+        "equipment_l2": equipment_l2,
+        "ws_params_text": "，".join(param_parts[:8]),
+        "ws_params_text_l2": params_l2,
+        "ipqc_summary": "；".join(ipqc_lines[:4]),
+        "ipqc_l3_tag": ipqc_l3,
+        "package_summary": package_summary,
+        "package_detail_d3": pkg_info.get("detail_d3") or "",
+        "package_outbound_count": pkg_info.get("outbound_count") or 0,
+    }
+
+
+def mes_l2_evidence_tag(trace: dict[str, Any] | None, abnormal_reason: str = "") -> str:
+    summary = summarize_batch_trace(trace or {}, abnormal_reason)
+    if not summary.get("has_data"):
+        return ""
+    params = summary.get("ws_params_text_l2") or summary.get("ws_params_text")
+    eq = summary.get("equipment_l2") or ""
+    if params:
+        if eq and len(params) + len(eq) + 1 <= 68:
+            return f"[MES:{params}@{eq}]"
+        return f"[MES:{params}]"
+    ws = summary.get("ws_log_summary_l2") or summary.get("ws_log_summary")
+    if ws:
+        return f"[MES:{ws[:80]}]"
+    return ""
+
+
+def mes_ipqc_l3_tag(trace: dict[str, Any] | None, abnormal_reason: str = "") -> str:
+    if not trace or not trace.get("has_data"):
+        return ""
+    ipqc = trace.get("ipqc_at_occurrence") or []
+    for row in ipqc:
+        if not isinstance(row, dict):
+            continue
+        label = _bt_g(row, "inspect_type_label") or _bt_g(row, "inspect_type") or "IPQC"
+        result = _bt_g(row, "result_label") or _bt_g(row, "result_code")
+        if not result:
+            continue
+        short = f"{label}{result}"
+        if len(short) > 28:
+            short = short[:27] + "…"
+        return f"[MES:{short}]"
+    return ""
+
+
+def d6_criteria_from_batch_trace(
+    trace: dict[str, Any] | None,
+    process: str = "",
+) -> list[str]:
+    summary = summarize_batch_trace(trace or {})
+    if not summary.get("has_data"):
+        return []
+    items: list[str] = []
+    lot = summary.get("occurrence_lot") or "异常批次"
+    proc = process or summary.get("occurrence_process") or "相关工序"
+
+    if summary.get("ipqc_summary"):
+        ipqc = summary["ipqc_summary"]
+        if "不合格" in ipqc:
+            items.append(
+                f"【验D5-L3】批次{lot}在{proc} IPQC与D5点检/SOP修订后复测合格，"
+                f"改善前记录为{ipqc[:36]}"
+            )
+        else:
+            items.append(
+                f"【验D5-L3】批次{lot}在{proc} IPQC首件/巡检连续合格（{ipqc[:36]}），"
+                f"与D5点检标准一致"
+            )
+
+    if summary.get("package_summary"):
+        outbound = int(summary.get("package_outbound_count") or 0)
+        pkg = summary.get("package_summary") or ""
+        if outbound > 0:
+            items.append(
+                f"【验D6-出货】核对{pkg}，异常批次已拦截/召回，"
+                f"已出库{outbound}箱完成在途拦截与客户通报"
+            )
+        else:
+            items.append(
+                f"【验D6-出货】核对{pkg}，确认异常批次未出库或已完成隔离标识，禁止发运"
+            )
+    return items[:2]
+
+
+def pending_items_from_batch_trace(
+    trace: dict[str, Any] | None,
+    abnormal_reason: str = "",
+) -> list[str]:
+    """有 MES 批次证据时，用已核对事实替代泛化「待现场确认」。"""
+    summary = summarize_batch_trace(trace or {}, abnormal_reason)
+    if not summary.get("has_data"):
+        return []
+    items: list[str] = []
+    lot = summary.get("occurrence_lot")
+    proc = summary.get("occurrence_process")
+    ws_short = summary.get("ws_log_summary_l2")
+    if ws_short:
+        items.append(f"已核对MES：批次{lot}在{proc}过站 {ws_short}")
+    params_short = summary.get("ws_params_text_l2")
+    if params_short:
+        items.append(f"已核对MES：批次{lot}在{proc}报工参数 {params_short}")
+    if summary.get("ipqc_summary"):
+        items.append(
+            f"已核对MES：批次{lot}在{proc} IPQC {summary['ipqc_summary']}"
+        )
+    if summary.get("package_summary"):
+        items.append(
+            f"已核对MES：批次{lot} {summary['package_summary']}"
+        )
+    return items[:4]
+
 
 import re
 from typing import Any, Callable
@@ -2187,6 +2736,31 @@ def _ctx_g(row: dict | None, *keys: str, default: str = "") -> str:
     return default
 
 
+def _parse_qty(val: Any) -> float:
+    if val is None or val == "":
+        return 0.0
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        s = str(val).strip().replace(",", "")
+        try:
+            return float(s)
+        except ValueError:
+            return 0.0
+
+
+def _package_shipment_context(ctx: dict) -> dict[str, Any]:
+    fn = globals().get("package_shipment_context")
+    if callable(fn):
+        return fn(ctx)
+    try:
+        from mes_batch_trace import package_shipment_context as _psc
+
+        return _psc(ctx)
+    except ImportError:
+        return {"has_packages": False}
+
+
 def _format_rate(val: Any) -> str:
     if val is None or val == "":
         return ""
@@ -2208,15 +2782,6 @@ def _format_qty(val: Any) -> str:
         return str(f)
     except (TypeError, ValueError):
         return str(val).strip()
-
-
-def _parse_qty(val: Any) -> float:
-    if val is None or val == "":
-        return 0.0
-    try:
-        return float(val)
-    except (TypeError, ValueError):
-        return 0.0
 
 
 def _parse_defect_rate_pct(ctx: dict) -> float | None:
@@ -2641,8 +3206,62 @@ def _d3_shipment_trace_line(
     ship_qty: float,
     defect_qty: float,
 ) -> str | None:
-    if ship_qty <= 0:
+    pkg_ctx = _package_shipment_context(ctx)
+    pkg_detail = str(pkg_ctx.get("detail_d3") or "").strip() if pkg_ctx.get("has_packages") else ""
+    pkg_qty = float(pkg_ctx.get("pkg_qty") or 0) if pkg_ctx.get("has_packages") else 0.0
+    effective_qty = ship_qty
+    if pkg_qty > 0:
+        effective_qty = max(ship_qty, pkg_qty)
+
+    if effective_qty <= 0 and not pkg_detail:
         return None
+
+    qty_text = _format_qty(effective_qty) if effective_qty > 0 else str(pkg_ctx.get("qty_text") or "")
+    large = effective_qty >= LARGE_SHIPMENT_QTY
+
+    if pkg_detail:
+        if has_wip and defect_qty > 0 and ship_qty > 0 and abs(ship_qty - defect_qty) < 0.01:
+            return (
+                f"核查MES{pkg_detail}：本批异常品均为在制品已隔离加严，"
+                f"经比对上述包装/出货登记非本异常批次/暂无关联出货需拦截"
+            )
+
+        outbound = int(pkg_ctx.get("outbound_count") or 0)
+        if has_wip:
+            if outbound > 0:
+                return (
+                    f"对在制/WIP与已出库包装分开处置：已通过主责工序的在制按异常特征100%全检隔离；"
+                    f"MES{pkg_detail}含已出库{outbound}箱，启动批次追溯/在途拦截及客户端风险通报"
+                )
+            if large:
+                return (
+                    f"对在制/WIP与已登记包装分开处置："
+                    f"已通过主责工序的在制按异常特征100%全检隔离；"
+                    f"核查MES{pkg_detail}，启动批次追溯/在途拦截及客户端风险通报"
+                )
+            return (
+                f"对在制/WIP与已登记包装分开处置："
+                f"已通过主责工序的在制按异常特征全检隔离；"
+                f"核查MES{pkg_detail}，评估关联出货并记录比对结果"
+            )
+
+        if outbound > 0:
+            return (
+                f"追溯MES{pkg_detail}，启动批次追溯/在途拦截/客户端风险通报，"
+                f"按异常特征100%复检"
+            )
+        lot = str(pkg_ctx.get("occurrence_lot") or "").strip()
+        statuses = pkg_ctx.get("statuses") if isinstance(pkg_ctx.get("statuses"), list) else []
+        if lot and any("已入库" in str(s) for s in statuses):
+            return (
+                f"核查MES{pkg_detail}：异常批次{lot}已入库待发运，"
+                f"加贴隔离标识并禁止出库直至复检合格"
+            )
+        low_prefix = "虽不良率较低，仍" if _is_low_defect_rate(ctx) else ""
+        return (
+            f"{low_prefix}追溯MES{pkg_detail}，确认包装/出库状态并启动拦截或召回评估"
+        )
+
     qty_text = _format_qty(ship_qty)
     large = ship_qty >= LARGE_SHIPMENT_QTY
 
@@ -2754,7 +3373,19 @@ def _has_merged_wip_inspect(items: list[str]) -> bool:
 
 def _has_shipment_trace_line(items: list[str]) -> bool:
     blob = "\n".join(str(i) for i in items)
-    return any(k in blob for k in ("出货", "MES登记", "追溯出货", "已登记出货", "核查MES"))
+    return any(
+        k in blob
+        for k in (
+            "出货",
+            "MES登记",
+            "追溯出货",
+            "已登记出货",
+            "核查MES",
+            "MES包装",
+            "包装追溯",
+            "追溯MES",
+        )
+    )
 
 
 def _has_customer_notify_line(items: list[str]) -> bool:
@@ -2768,15 +3399,17 @@ def append_d3_shipment_and_notify(items: list[str], ctx: dict) -> list[str]:
     has_wip = bool(wip.get("has_wip"))
     ship_qty = _parse_qty(ctx.get("shipment_quantity"))
     defect_qty = _parse_qty(ctx.get("defect_quantity"))
-    customer = _ctx_g(ctx, "customer_name")
+    pkg_ctx = _package_shipment_context(ctx)
+    has_ship_trace = ship_qty > 0 or bool(pkg_ctx.get("has_packages"))
 
     to_add: list[str] = []
-    if ship_qty > 0 and not _has_shipment_trace_line(out):
+    if has_ship_trace and not _has_shipment_trace_line(out):
         trace = _d3_shipment_trace_line(
             ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty
         )
         if trace:
             to_add.append(trace)
+    customer = _ctx_g(ctx, "customer_name")
     if customer and not _has_customer_notify_line(out):
         to_add.append(f"立即通知{customer}品质异常情况")
     elif ship_qty > 0 and not customer and not _has_customer_notify_line(out):
@@ -2823,12 +3456,13 @@ def build_d3_containment(ctx: dict, part_no: str = "") -> dict:
     has_wip = bool(wip.get("has_wip"))
     ship_qty = _parse_qty(ctx.get("shipment_quantity"))
     defect_qty = _parse_qty(ctx.get("defect_quantity"))
+    pkg_ctx = _package_shipment_context(ctx)
 
     if has_wip:
         stop = _d3_stop_items(ctx)
         items.extend(stop)
         items.append(_d3_full_inspect_line(ctx, has_wip=True, occurrence=occurrence))
-    elif ship_qty > 0 or defect_qty > 0:
+    elif ship_qty > 0 or defect_qty > 0 or pkg_ctx.get("has_packages"):
         items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))
         post_hold = _d3_post_route_hold_line(ctx, occurrence)
         if post_hold:
@@ -2854,7 +3488,7 @@ def build_d3_containment(ctx: dict, part_no: str = "") -> dict:
     )
     if trace:
         items.append(trace)
-    elif ship_qty <= 0:
+    elif ship_qty <= 0 and not pkg_ctx.get("has_packages"):
         items.append(_d3_empty_shipment_line(has_wip=has_wip))
 
     if customer:

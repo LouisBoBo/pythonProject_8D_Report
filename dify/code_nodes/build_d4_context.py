@@ -20,6 +20,13 @@ from pathlib import Path
 from typing import Any
 
 from resolve_process import apply_process_resolution, patch_d2_d3_with_process
+from mes_batch_trace import (
+    d6_criteria_from_batch_trace,
+    mes_ipqc_l3_tag,
+    mes_l2_evidence_tag,
+    pending_items_from_batch_trace,
+    summarize_batch_trace,
+)
 
 try:
     from d3_containment_builder import rebuild_d2_d3_sections
@@ -545,8 +552,14 @@ def _pending_item_similar(a: str, b: str) -> bool:
 
 
 def _build_pending_verification(ctx: dict, process: str, four_m1e: list[dict]) -> list[str]:
-    """待核实项：优先具体 four_m1e 核查点，再补工序记录/WIP，避免 L2/L3 同义重复。"""
+    """待核实项：优先 MES 批次证据，再补 four_m1e 核查点，最后泛化 WIP/记录。"""
     items: list[str] = []
+
+    batch_trace = ctx.get("batch_trace") if isinstance(ctx.get("batch_trace"), dict) else {}
+    abnormal = _g(ctx.get("abnormal_reason")) or _g(ctx.get("problem_desc"))
+    for fact in pending_items_from_batch_trace(batch_trace, abnormal_reason=abnormal):
+        if fact and not any(_pending_item_similar(fact, x) for x in items):
+            items.append(fact)
 
     high_checks = [x.get("check") for x in four_m1e if x.get("relevance") == "高" and x.get("check")]
     for check in high_checks[:3]:
@@ -556,7 +569,7 @@ def _build_pending_verification(ctx: dict, process: str, four_m1e: list[dict]) -
 
     if process and process != "待确认":
         generic = f"调取{process}工序当班工艺参数与设备点检记录"
-        if not any(_pending_item_similar(generic, x) for x in items):
+        if not batch_trace.get("has_data") and not any(_pending_item_similar(generic, x) for x in items):
             items.append(generic)
 
     wip = ctx.get("wip_status")
@@ -691,6 +704,10 @@ def build_d4_brief(mes_context: dict[str, Any], rules_payload: Any = None) -> di
     historical_hint = case_reference_hint or _build_historical_hint(ctx, abnormal)
     pending = _build_pending_verification(ctx, process, four_m1e)
     matched_rule = _build_matched_rule_pack(primary_rule or (rules[0] if rules else None), process, abnormal)
+    mes_batch_evidence = summarize_batch_trace(
+        ctx.get("batch_trace") if isinstance(ctx.get("batch_trace"), dict) else {},
+        abnormal,
+    )
 
     sources = list(ctx.get("data_sources") or [])
     if isinstance(sources, list):
@@ -712,6 +729,7 @@ def build_d4_brief(mes_context: dict[str, Any], rules_payload: Any = None) -> di
         "why_chain_seed": why_seed,
         "analysis_anchors": _build_analysis_anchors(four_m1e, abnormal, process, why_seed),
         "pending_verification": pending,
+        "mes_batch_evidence": mes_batch_evidence,
         "matched_rule_ids": rule_ids,
         "matched_rule": matched_rule,
         "rules_version": rules_version,
@@ -760,6 +778,12 @@ def build_report_skeleton(mes_context: dict[str, Any], brief: dict[str, Any]) ->
     mes_label = (abnormal or "品质异常")[:16]
     rule_label = f"{mes_label[:8]}+{process or '相关'}"
     default_whys = _default_why_questions(process, abnormal)
+    batch_trace = ctx.get("batch_trace") if isinstance(ctx.get("batch_trace"), dict) else {}
+    mes_l2_tag = mes_l2_evidence_tag(batch_trace, abnormal)
+    mes_evidence = brief.get("mes_batch_evidence")
+    if not isinstance(mes_evidence, dict) or not mes_evidence.get("has_data"):
+        mes_evidence = summarize_batch_trace(batch_trace, abnormal)
+    ipqc_l3_tag = mes_ipqc_l3_tag(batch_trace, abnormal)
 
     why_chain: list[dict[str, str]] = []
     for i in range(4):
@@ -769,9 +793,17 @@ def build_report_skeleton(mes_context: dict[str, Any], brief: dict[str, Any]) ->
             body = _g(why_seed[i].get("answer"))
         if not body:
             body = f"待结合{process or '该'}工序与 MES 数据进一步分析根因机理"
+        if i == 2 and mes_evidence.get("ipqc_summary"):
+            ipqc_note = _g(mes_evidence.get("ipqc_summary"))
+            if ipqc_note and ipqc_note not in body:
+                body = f"{body}（MES记录：{ipqc_note[:56]}）"
         dim = l_m1e[i] if i < len(l_m1e) else ("法" if i >= 2 else "机")
         if i == 0:
             tag = f"[MES:{mes_label}]"
+        elif i == 1 and mes_l2_tag:
+            tag = mes_l2_tag
+        elif i == 2 and ipqc_l3_tag:
+            tag = ipqc_l3_tag
         elif i == 3:
             tag = f"[规则:{rule_label}]"
         else:
@@ -813,6 +845,10 @@ def build_report_skeleton(mes_context: dict[str, Any], brief: dict[str, Any]) ->
             f"【验D5-L{i + 1}】连续3批次验证对策有效，相关记录完整"
             for i in range(min(4, len(d5_items)))
         ]
+    mes_d6 = d6_criteria_from_batch_trace(batch_trace, process)
+    if mes_d6:
+        d6_criteria = mes_d6 + [c for c in d6_criteria if c not in mes_d6][:5 - len(mes_d6)]
+        d6_criteria = d6_criteria[:5]
 
     proc_label = process or "相关"
     d7_items = [

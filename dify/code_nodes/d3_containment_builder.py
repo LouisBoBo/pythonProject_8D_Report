@@ -25,6 +25,31 @@ def _ctx_g(row: dict | None, *keys: str, default: str = "") -> str:
     return default
 
 
+def _parse_qty(val: Any) -> float:
+    if val is None or val == "":
+        return 0.0
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        s = str(val).strip().replace(",", "")
+        try:
+            return float(s)
+        except ValueError:
+            return 0.0
+
+
+def _package_shipment_context(ctx: dict) -> dict[str, Any]:
+    fn = globals().get("package_shipment_context")
+    if callable(fn):
+        return fn(ctx)
+    try:
+        from mes_batch_trace import package_shipment_context as _psc
+
+        return _psc(ctx)
+    except ImportError:
+        return {"has_packages": False}
+
+
 def _format_rate(val: Any) -> str:
     if val is None or val == "":
         return ""
@@ -46,15 +71,6 @@ def _format_qty(val: Any) -> str:
         return str(f)
     except (TypeError, ValueError):
         return str(val).strip()
-
-
-def _parse_qty(val: Any) -> float:
-    if val is None or val == "":
-        return 0.0
-    try:
-        return float(val)
-    except (TypeError, ValueError):
-        return 0.0
 
 
 def _parse_defect_rate_pct(ctx: dict) -> float | None:
@@ -479,8 +495,62 @@ def _d3_shipment_trace_line(
     ship_qty: float,
     defect_qty: float,
 ) -> str | None:
-    if ship_qty <= 0:
+    pkg_ctx = _package_shipment_context(ctx)
+    pkg_detail = str(pkg_ctx.get("detail_d3") or "").strip() if pkg_ctx.get("has_packages") else ""
+    pkg_qty = float(pkg_ctx.get("pkg_qty") or 0) if pkg_ctx.get("has_packages") else 0.0
+    effective_qty = ship_qty
+    if pkg_qty > 0:
+        effective_qty = max(ship_qty, pkg_qty)
+
+    if effective_qty <= 0 and not pkg_detail:
         return None
+
+    qty_text = _format_qty(effective_qty) if effective_qty > 0 else str(pkg_ctx.get("qty_text") or "")
+    large = effective_qty >= LARGE_SHIPMENT_QTY
+
+    if pkg_detail:
+        if has_wip and defect_qty > 0 and ship_qty > 0 and abs(ship_qty - defect_qty) < 0.01:
+            return (
+                f"核查MES{pkg_detail}：本批异常品均为在制品已隔离加严，"
+                f"经比对上述包装/出货登记非本异常批次/暂无关联出货需拦截"
+            )
+
+        outbound = int(pkg_ctx.get("outbound_count") or 0)
+        if has_wip:
+            if outbound > 0:
+                return (
+                    f"对在制/WIP与已出库包装分开处置：已通过主责工序的在制按异常特征100%全检隔离；"
+                    f"MES{pkg_detail}含已出库{outbound}箱，启动批次追溯/在途拦截及客户端风险通报"
+                )
+            if large:
+                return (
+                    f"对在制/WIP与已登记包装分开处置："
+                    f"已通过主责工序的在制按异常特征100%全检隔离；"
+                    f"核查MES{pkg_detail}，启动批次追溯/在途拦截及客户端风险通报"
+                )
+            return (
+                f"对在制/WIP与已登记包装分开处置："
+                f"已通过主责工序的在制按异常特征全检隔离；"
+                f"核查MES{pkg_detail}，评估关联出货并记录比对结果"
+            )
+
+        if outbound > 0:
+            return (
+                f"追溯MES{pkg_detail}，启动批次追溯/在途拦截/客户端风险通报，"
+                f"按异常特征100%复检"
+            )
+        lot = str(pkg_ctx.get("occurrence_lot") or "").strip()
+        statuses = pkg_ctx.get("statuses") if isinstance(pkg_ctx.get("statuses"), list) else []
+        if lot and any("已入库" in str(s) for s in statuses):
+            return (
+                f"核查MES{pkg_detail}：异常批次{lot}已入库待发运，"
+                f"加贴隔离标识并禁止出库直至复检合格"
+            )
+        low_prefix = "虽不良率较低，仍" if _is_low_defect_rate(ctx) else ""
+        return (
+            f"{low_prefix}追溯MES{pkg_detail}，确认包装/出库状态并启动拦截或召回评估"
+        )
+
     qty_text = _format_qty(ship_qty)
     large = ship_qty >= LARGE_SHIPMENT_QTY
 
@@ -592,7 +662,19 @@ def _has_merged_wip_inspect(items: list[str]) -> bool:
 
 def _has_shipment_trace_line(items: list[str]) -> bool:
     blob = "\n".join(str(i) for i in items)
-    return any(k in blob for k in ("出货", "MES登记", "追溯出货", "已登记出货", "核查MES"))
+    return any(
+        k in blob
+        for k in (
+            "出货",
+            "MES登记",
+            "追溯出货",
+            "已登记出货",
+            "核查MES",
+            "MES包装",
+            "包装追溯",
+            "追溯MES",
+        )
+    )
 
 
 def _has_customer_notify_line(items: list[str]) -> bool:
@@ -606,15 +688,17 @@ def append_d3_shipment_and_notify(items: list[str], ctx: dict) -> list[str]:
     has_wip = bool(wip.get("has_wip"))
     ship_qty = _parse_qty(ctx.get("shipment_quantity"))
     defect_qty = _parse_qty(ctx.get("defect_quantity"))
-    customer = _ctx_g(ctx, "customer_name")
+    pkg_ctx = _package_shipment_context(ctx)
+    has_ship_trace = ship_qty > 0 or bool(pkg_ctx.get("has_packages"))
 
     to_add: list[str] = []
-    if ship_qty > 0 and not _has_shipment_trace_line(out):
+    if has_ship_trace and not _has_shipment_trace_line(out):
         trace = _d3_shipment_trace_line(
             ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty
         )
         if trace:
             to_add.append(trace)
+    customer = _ctx_g(ctx, "customer_name")
     if customer and not _has_customer_notify_line(out):
         to_add.append(f"立即通知{customer}品质异常情况")
     elif ship_qty > 0 and not customer and not _has_customer_notify_line(out):
@@ -661,12 +745,13 @@ def build_d3_containment(ctx: dict, part_no: str = "") -> dict:
     has_wip = bool(wip.get("has_wip"))
     ship_qty = _parse_qty(ctx.get("shipment_quantity"))
     defect_qty = _parse_qty(ctx.get("defect_quantity"))
+    pkg_ctx = _package_shipment_context(ctx)
 
     if has_wip:
         stop = _d3_stop_items(ctx)
         items.extend(stop)
         items.append(_d3_full_inspect_line(ctx, has_wip=True, occurrence=occurrence))
-    elif ship_qty > 0 or defect_qty > 0:
+    elif ship_qty > 0 or defect_qty > 0 or pkg_ctx.get("has_packages"):
         items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))
         post_hold = _d3_post_route_hold_line(ctx, occurrence)
         if post_hold:
@@ -692,7 +777,7 @@ def build_d3_containment(ctx: dict, part_no: str = "") -> dict:
     )
     if trace:
         items.append(trace)
-    elif ship_qty <= 0:
+    elif ship_qty <= 0 and not pkg_ctx.get("has_packages"):
         items.append(_d3_empty_shipment_line(has_wip=has_wip))
 
     if customer:

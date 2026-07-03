@@ -270,6 +270,10 @@ def _fastapi_to_context(bundle: dict, part_no: str, abnormal_reason: str) -> dic
         "wip_status": _wip_from_bundle(bundle),
     }
 
+    batch_trace = bundle.get("batch_trace")
+    if isinstance(batch_trace, dict) and batch_trace.get("has_data"):
+        ctx["batch_trace"] = batch_trace
+
     item_info = _slim_item_info(bundle.get("item_info"))
     if item_info:
         extra = {k: v for k, v in item_info.items() if k != "item_no" and v}

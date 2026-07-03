@@ -1,21 +1,18 @@
-"""Dify 代码节点：按料号生成 MES SQL 列表 — compose_mes_sql
+"""Dify 代码节点：按料号生成 MES 主查询 SQL — compose_mes_sql
 
-输出 sql_list：数组，每个元素是一条可执行的 SELECT。
-另提供 sql_one_shot：一条 SQL 查全部（FOR JSON），**无需汇总，工作流首选**。
+【入参】
+  part_no           开始.part_no
+  abnormal_reason   开始.abnormal_reason（用于判断是否查设备工程师）
+  complaint_limit   可选，默认 5
+  wip_limit         可选，默认 10
 
-【出参】
-  sql_one_shot    string         1 次 SQL 插件执行（FOR JSON，工作流首选）
-  sql_list        array[string]  多条 SQL 备用（一般不用）
-  sql_list_json   string         sql_list 的 JSON 字符串
-  message         string
+【出参 — Dify 类型】
+  sql_one_shot      String        → SQL 插件 #1
+  sql_list          Array[String] 备用
+  sql_list_json     String
+  message           String
 
-【sql_list 顺序】
-  [0] 客诉 TBL_QM_CC_EXCEPTION
-  [1] 物料 TBL_BD_ITEM
-  [2] WIP  TBL_SFC_WIP
-  [3] D1 组长
-  [4] D1 工序负责人
-  [5] 设备工程师（仅设备类异常，否则无第 6 条）
+批次明细见独立节点 compose_batch_trace_sql.py（第 2 条 SQL）。
 """
 
 from __future__ import annotations
@@ -33,8 +30,22 @@ _EQUIPMENT_KEYWORDS = (
 _PART_NO_RE = re.compile(r"^[A-Za-z0-9._\-/]+$")
 
 
+def _int_param(val: Any, default: int) -> int:
+    if val is None or val == "":
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
 def _fail(message: str) -> dict[str, Any]:
-    return {"sql_one_shot": "", "sql_list": [], "sql_list_json": "[]", "message": message}
+    return {
+        "sql_one_shot": "",
+        "sql_list": [],
+        "sql_list_json": "[]",
+        "message": message,
+    }
 
 
 def _sql_literal(part_no: str) -> str:
@@ -47,9 +58,37 @@ def _needs_device_sql(abnormal_reason: str) -> bool:
     return any(k in (abnormal_reason or "") for k in _EQUIPMENT_KEYWORDS)
 
 
+def _sql_occurrence_process_match(process_alias: str) -> str:
+    return f"""(
+         {process_alias}.CPROCESS_NAME = p_excep.CPROCESS_NAME
+         OR CHARINDEX({process_alias}.CPROCESS_NAME, p_excep.CPROCESS_NAME) > 0
+         OR CHARINDEX(p_excep.CPROCESS_NAME, {process_alias}.CPROCESS_NAME) > 0
+       )"""
+
+
+def _sql_occurrence_lot_scalar() -> str:
+    pm = _sql_occurrence_process_match("p_ws")
+    return f"""
+SELECT TOP 1 ws.CMO_LOT AS occurrence_lot
+FROM TBL_SFC_WS_LOG ws
+INNER JOIN TBL_BD_ITEM i_ws ON i_ws.CID = ws.CITEM_ID AND i_ws.CSTATE = 'A'
+LEFT JOIN TBL_BD_PROCESS p_ws ON p_ws.CID = ws.CPROCESS_ID
+WHERE i_ws.CITEM_NO = e.CITEM_NO
+  AND p_excep.CPROCESS_NAME IS NOT NULL
+  AND {pm}
+  AND e.COCCUR_DATE IS NOT NULL
+  AND ws.CSTART_TIME >= DATEADD(day, -7, CAST(e.COCCUR_DATE AS DATE))
+  AND ws.CSTART_TIME < DATEADD(day, 8, CAST(e.COCCUR_DATE AS DATE))
+ORDER BY
+  CASE WHEN e.CBAD_QTY IS NOT NULL AND ws.CWORK_NUMBER = e.CBAD_QTY THEN 0 ELSE 1 END,
+  ABS(DATEDIFF(minute, ws.CSTART_TIME, e.COCCUR_DATE))
+""".strip()
+
+
 def _sql_complaints(part_no: str, limit: int) -> str:
     p = _sql_literal(part_no)
     n = max(1, min(int(limit), 50))
+    lot_sql = _sql_occurrence_lot_scalar()
     return f"""
 SELECT TOP {n}
     e.CID AS id,
@@ -67,24 +106,7 @@ SELECT TOP {n}
     p_out.CPROCESS_NAME AS outflow_process,
     e.CEXCEP_DESC AS problem_desc,
     e.COCCUR_DATE AS complaint_date,
-    (SELECT TOP 1 ws.CMO_LOT
-     FROM TBL_SFC_WS_LOG ws
-     INNER JOIN TBL_BD_ITEM i_ws ON i_ws.CID = ws.CITEM_ID AND i_ws.CSTATE = 'A'
-     LEFT JOIN TBL_BD_PROCESS p_ws ON p_ws.CID = ws.CPROCESS_ID
-     WHERE i_ws.CITEM_NO = e.CITEM_NO
-       AND p_excep.CPROCESS_NAME IS NOT NULL
-       AND (
-         p_ws.CPROCESS_NAME = p_excep.CPROCESS_NAME
-         OR CHARINDEX(p_ws.CPROCESS_NAME, p_excep.CPROCESS_NAME) > 0
-         OR CHARINDEX(p_excep.CPROCESS_NAME, p_ws.CPROCESS_NAME) > 0
-       )
-       AND e.COCCUR_DATE IS NOT NULL
-       AND ws.CSTART_TIME >= DATEADD(day, -7, CAST(e.COCCUR_DATE AS DATE))
-       AND ws.CSTART_TIME < DATEADD(day, 8, CAST(e.COCCUR_DATE AS DATE))
-     ORDER BY
-       CASE WHEN e.CBAD_QTY IS NOT NULL AND ws.CWORK_NUMBER = e.CBAD_QTY THEN 0 ELSE 1 END,
-       ABS(DATEDIFF(minute, ws.CSTART_TIME, e.COCCUR_DATE))
-    ) AS occurrence_lot,
+    ({lot_sql}) AS occurrence_lot,
     COALESCE(
         NULLIF(u_duty.CDISPLAY_NAME, ''),
         NULLIF(u_recv.CDISPLAY_NAME, ''),
@@ -263,7 +285,6 @@ def _sql_one_shot(
     wip_limit: int,
     include_device: bool,
 ) -> str:
-    """一条 SQL 返回 6 列 JSON，工作流只需 1 个 SQL 插件，无需汇总。"""
     device_col = (
         f"({_sql_d1_device()} FOR JSON PATH) AS d1_device"
         if include_device
@@ -283,11 +304,13 @@ SELECT
 def main(
     part_no: str = "",
     abnormal_reason: str = "",
-    complaint_limit: int = 20,
-    wip_limit: int = 10,
+    complaint_limit: Any = 5,
+    wip_limit: Any = 10,
 ) -> dict[str, Any]:
     part_no = (part_no or "").strip()
     abnormal_reason = (abnormal_reason or "").strip()
+    complaint_limit = _int_param(complaint_limit, 5)
+    wip_limit = _int_param(wip_limit, 10)
 
     if not part_no:
         return _fail("请填写料号（用户输入）")

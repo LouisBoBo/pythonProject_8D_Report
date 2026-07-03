@@ -502,6 +502,112 @@ def _distinct_pending_list(pending: list[str], d4_ctx: dict[str, Any]) -> list[s
     return out[:6]
 
 
+def _is_mes_verified_pending(text: str) -> bool:
+    return _as_str(text).startswith("已核对MES")
+
+
+def _pending_for_field_tags(pending: list[str]) -> list[str]:
+    """已核对 MES 事实只进正文/pending 列表，不再包进 [待现场确认:…]。"""
+    return [p for p in pending if not _is_mes_verified_pending(p)]
+
+
+def _compact_param_value_l2(val: str, max_len: int = 18) -> str:
+    s = (val or "").strip()
+    if len(s) <= max_len:
+        return s
+    return s[: max_len - 1] + "…"
+
+
+def _compact_ws_params_for_l2(params: list[dict], abnormal_reason: str = "") -> str:
+    priority = ("上压力", "下压力", "压力", "PIN", "钉床", "对位", "平整", "治具", "显影")
+    skip = ("油墨", "批号", "颜色", "备注")
+    scored: list[tuple[int, str]] = []
+    for p in params:
+        if not isinstance(p, dict):
+            continue
+        name = _as_str(p.get("param_name"))
+        val = _as_str(p.get("param_value"))
+        if not name or not val:
+            continue
+        score = 0
+        for i, kw in enumerate(priority):
+            if kw in name:
+                score += 200 - i * 10
+        for kw in ("钉床", "压伤", "压力", "PIN"):
+            if kw in abnormal_reason and kw in name:
+                score += 40
+        if any(s in name for s in skip):
+            score -= 80
+        scored.append((score, f"{name}={_compact_param_value_l2(val)}"))
+    if not scored:
+        return ""
+    scored.sort(key=lambda x: x[0], reverse=True)
+    picked: list[str] = []
+    seen: set[str] = set()
+    for score, part in scored:
+        if score < 0:
+            continue
+        name = part.split("=", 1)[0]
+        if name in seen:
+            continue
+        seen.add(name)
+        picked.append(part)
+        if len(picked) >= 4:
+            break
+    if not picked:
+        picked = [p for _, p in scored[:4]]
+    text = "，".join(picked)
+    return text[:68] + "…" if len(text) > 68 else text
+
+
+def _mes_batch_l2_tag(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:
+    """L2 用精简版报工参数（优先 ws_params_text_l2）。"""
+    abnormal = _as_str(mes_ctx.get("abnormal_reason") or mes_ctx.get("problem_desc"))
+    ev = d4_ctx.get("mes_batch_evidence")
+    if isinstance(ev, dict) and ev.get("has_data"):
+        params = _as_str(ev.get("ws_params_text_l2") or ev.get("ws_params_text"))
+        eq = _as_str(ev.get("equipment_l2"))
+        if params:
+            if eq and len(params) + len(eq) + 1 <= 68:
+                return _canonical_evidence_tag("MES", f"{params}@{eq}"[:72])
+            return _canonical_evidence_tag("MES", params[:72])
+        ws = _as_str(ev.get("ws_log_summary_l2") or ev.get("ws_log_summary"))
+        if ws:
+            return _canonical_evidence_tag("MES", ws[:48])
+    batch = mes_ctx.get("batch_trace") if isinstance(mes_ctx.get("batch_trace"), dict) else {}
+    if batch.get("has_data"):
+        compact = _compact_ws_params_for_l2(
+            [p for p in (batch.get("ws_params_at_occurrence") or []) if isinstance(p, dict)],
+            abnormal,
+        )
+        if compact:
+            return _canonical_evidence_tag("MES", compact[:72])
+    return ""
+
+
+def _mes_batch_ipqc_l3_tag(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:
+    ev = d4_ctx.get("mes_batch_evidence")
+    if isinstance(ev, dict) and ev.get("ipqc_l3_tag"):
+        raw = _as_str(ev.get("ipqc_l3_tag"))
+        if raw.startswith("[") and raw.endswith("]"):
+            inner = raw[1:-1]
+            if ":" in inner:
+                kind, detail = inner.split(":", 1)
+                return _canonical_evidence_tag(kind, detail)
+        return raw
+    fn = globals().get("mes_ipqc_l3_tag")
+    batch = mes_ctx.get("batch_trace") if isinstance(mes_ctx.get("batch_trace"), dict) else {}
+    if callable(fn) and batch.get("has_data"):
+        raw = _as_str(fn(batch))
+        if raw.startswith("[") and raw.endswith("]"):
+            inner = raw[1:-1]
+            if ":" in inner:
+                kind, detail = inner.split(":", 1)
+                return _canonical_evidence_tag(kind, detail)
+        return raw
+    return ""
+
+
 def _assign_middle_evidence_tags(
     middle_count: int,
     pending: list[str],
@@ -1069,9 +1175,16 @@ def _ensure_d4_evidence_tags(
     if not why_chain:
         return why_chain
     pending = _distinct_pending_list(_pending_list(d4_ctx), d4_ctx)
+    pending_for_tags = _pending_for_field_tags(pending)
     total = len(why_chain)
     middle_count = max(0, total - 2)
-    middle_tags = _assign_middle_evidence_tags(middle_count, pending)
+    middle_tags = _assign_middle_evidence_tags(middle_count, pending_for_tags)
+    mes_l2 = _mes_batch_l2_tag(d4_ctx, mes_ctx)
+    mes_ipqc_l3 = _mes_batch_ipqc_l3_tag(d4_ctx, mes_ctx)
+    if mes_l2 and middle_count >= 1:
+        middle_tags[0] = mes_l2
+    if mes_ipqc_l3 and middle_count >= 2:
+        middle_tags[1] = mes_ipqc_l3
     out: list[dict[str, str]] = []
     mid_ptr = 0
     for idx, step in enumerate(why_chain):

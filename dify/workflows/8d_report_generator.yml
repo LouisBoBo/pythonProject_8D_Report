@@ -345,31 +345,163 @@ workflow:
           待确认相关成品\", f\"{proc}相关成品\")\n                s = s.replace(\"待确认工序\", f\"{proc}工序\")\n                patched.append(s)\n\
           \            ctx[\"d3_containment\"] = {**d3, \"items\": patched}\n    return ctx\n\nD1_INTRO = \"成立专项改善小组，由品质部牵头，生产、工艺、设备部门协同参与。\"\
           \nD1_MAX_MEMBERS = 8\n\nPRODUCT_STAGE_MAP = {\n    \"1\": \"样品\",\n    \"2\": \"试产\",\n    \"3\": \"量产\",\n    \"\
-          4\": \"量产\",\n}\n\n\n\nimport re\nfrom typing import Any, Callable\n\nD3_TITLE = \"紧急遏制措施（24h内执行）\"\nLOW_DEFECT_RATE_PCT\
-          \ = 10.0\nLARGE_SHIPMENT_QTY = 5000.0\nMAX_D3_ITEMS = 8\n_D3_ITEM_NUM_PREFIX = re.compile(r\"^\\d+\\.\\s*\")\n\n\
-          _PROCESS_PLACEHOLDERS = frozenset({\"\", \"待确认\", \"相关\", \"未知\", \"N/A\", \"无\"})\n\n\ndef _ctx_g(row: dict | None,\
-          \ *keys: str, default: str = \"\") -> str:\n    if not row:\n        return default\n    for key in keys:\n    \
-          \    if key in row and row[key] is not None:\n            s = str(row[key]).strip()\n            if s and s.lower()\
-          \ != \"null\":\n                return s\n    return default\n\n\ndef _format_rate(val: Any) -> str:\n    if val\
-          \ is None or val == \"\":\n        return \"\"\n    try:\n        f = float(val)\n        return f\"{f:.2f}%\"\n\
-          \    except (TypeError, ValueError):\n        s = str(val).strip()\n        return s if \"%\" in s else f\"{s}%\"\
-          \n\n\ndef _format_qty(val: Any) -> str:\n    if val is None or val == \"\":\n        return \"\"\n    try:\n   \
-          \     f = float(val)\n        if f == int(f):\n            return str(int(f))\n        return str(f)\n    except\
-          \ (TypeError, ValueError):\n        return str(val).strip()\n\n\ndef _parse_qty(val: Any) -> float:\n    if val\
-          \ is None or val == \"\":\n        return 0.0\n    try:\n        return float(val)\n    except (TypeError, ValueError):\n\
-          \        return 0.0\n\n\ndef _parse_defect_rate_pct(ctx: dict) -> float | None:\n    raw = _ctx_g(ctx, \"defect_rate\"\
-          )\n    if not raw:\n        return None\n    text = str(raw).strip().replace(\"%\", \"\").replace(\" \", \"\")\n\
-          \    try:\n        return float(text)\n    except (TypeError, ValueError):\n        return None\n\n\ndef _is_low_defect_rate(ctx:\
-          \ dict) -> bool:\n    rate = _parse_defect_rate_pct(ctx)\n    return rate is not None and rate < LOW_DEFECT_RATE_PCT\n\
-          \n\ndef _is_valid_process_label(proc: str) -> bool:\n    p = (proc or \"\").strip().replace(\"工序\", \"\")\n    return\
-          \ bool(p) and p not in _PROCESS_PLACEHOLDERS\n\n\ndef _normalize_process_label(text: str) -> str:\n    return (text\
-          \ or \"\").strip().replace(\"工序\", \"\")\n\n\ndef _process_name_matches(focus: str, process_name: str) -> bool:\n\
-          \    f = _normalize_process_label(focus)\n    p = _normalize_process_label(process_name)\n    if not f or not p:\n\
-          \        return False\n    return f in p or p in f\n\n\ndef _is_real_mes_desc(mes_desc: str, user_reason: str) ->\
-          \ bool:\n    mes = (mes_desc or \"\").strip()\n    user = (user_reason or \"\").strip()\n    if not mes or mes ==\
-          \ user:\n        return False\n    if user and user in mes and len(mes) > len(user) + 8:\n        return True\n\
-          \    return len(mes) > max(len(user) + 10, 20)\n\n\ndef _sanitize_problem_desc(text: str) -> str:\n    t = (text\
-          \ or \"\").strip()\n    if not t:\n        return t\n    for phrase in (\n        \"请知悉\",\n        \"请知悉查找原因\"\
+          4\": \"量产\",\n}\n\n\ndef _bt_g(row: dict | None, *keys: str, default: str = \"\") -> str:\n    if not row:\n   \
+          \     return default\n    for key in keys:\n        for variant in (key, key.lower(), key.upper()):\n          \
+          \  if variant in row and row[variant] is not None:\n                s = str(row[variant]).strip()\n            \
+          \    if s and s.lower() != \"null\":\n                    return s\n    return default\n\n\ndef _normalize_process_label(text:\
+          \ str) -> str:\n    return (text or \"\").strip().replace(\"工序\", \"\")\n\n\ndef process_name_matches(focus: str,\
+          \ process_name: str) -> bool:\n    f = _normalize_process_label(focus)\n    p = _normalize_process_label(process_name)\n\
+          \    if not f or not p:\n        return False\n    return f in p or p in f\n\n\ndef _lot_match(row: dict, occurrence_lot:\
+          \ str) -> bool:\n    lot = _bt_g(row, \"mo_lot\")\n    return bool(lot) and lot == occurrence_lot\n\n\ndef _process_match(row:\
+          \ dict, occurrence_process: str) -> bool:\n    proc = _bt_g(row, \"process_name\")\n    return bool(proc) and process_name_matches(occurrence_process,\
+          \ proc)\n\n\ndef build_batch_trace(\n    *,\n    occurrence_lot: str,\n    occurrence_process: str,\n    ws_log_rows:\
+          \ list[dict],\n    ws_param_rows: list[dict],\n    inspect_rows: list[dict],\n    package_rows: list[dict],\n) ->\
+          \ dict[str, Any]:\n    lot = (occurrence_lot or \"\").strip()\n    proc = (occurrence_process or \"\").strip()\n\
+          \    empty: dict[str, Any] = {\n        \"occurrence_lot\": lot,\n        \"occurrence_process\": proc,\n      \
+          \  \"ws_log_at_occurrence\": [],\n        \"ws_params_at_occurrence\": [],\n        \"ipqc_at_occurrence\": [],\n\
+          \        \"packages_for_lot\": [],\n        \"has_data\": False,\n    }\n    if not lot:\n        return empty\n\
+          \n    ws_logs = [\n        r for r in ws_log_rows\n        if _lot_match(r, lot) and (not proc or _process_match(r,\
+          \ proc))\n    ][:8]\n\n    ws_log_ids = {_bt_g(r, \"ws_log_id\") for r in ws_logs if _bt_g(r, \"ws_log_id\")}\n\
+          \    ws_params: list[dict] = []\n    seen_params: set[str] = set()\n    for row in ws_param_rows:\n        if _bt_g(row,\
+          \ \"mo_lot\") != lot:\n            continue\n        if proc and not _process_match(row, proc):\n            continue\n\
+          \        ws_id = _bt_g(row, \"ws_log_id\")\n        if ws_log_ids and ws_id and ws_id not in ws_log_ids:\n     \
+          \       continue\n        name = _bt_g(row, \"param_name\")\n        if not name or name in (\"备注\",) or name in\
+          \ seen_params:\n            continue\n        seen_params.add(name)\n        ws_params.append({\n            \"\
+          param_name\": name,\n            \"param_value\": _bt_g(row, \"param_value\"),\n            \"standard_value\":\
+          \ _bt_g(row, \"standard_value\"),\n            \"result\": _bt_g(row, \"result\"),\n            \"process_name\"\
+          : _bt_g(row, \"process_name\"),\n        })\n        if len(ws_params) >= 12:\n            break\n\n    ipqc = [\n\
+          \        r for r in inspect_rows\n        if _lot_match(r, lot) and (not proc or _process_match(r, proc))\n    ][:6]\n\
+          \n    packages = [r for r in package_rows if _lot_match(r, lot)][:10]\n\n    has_data = bool(ws_logs or ws_params\
+          \ or ipqc or packages)\n    return {\n        \"occurrence_lot\": lot,\n        \"occurrence_process\": proc,\n\
+          \        \"ws_log_at_occurrence\": ws_logs,\n        \"ws_params_at_occurrence\": ws_params,\n        \"ipqc_at_occurrence\"\
+          : ipqc,\n        \"packages_for_lot\": packages,\n        \"has_data\": has_data,\n    }\n\n\ndef summarize_ws_log_line(row:\
+          \ dict) -> str:\n    parts = [\n        _bt_g(row, \"equipment_name\"),\n        _bt_g(row, \"shift\"),\n      \
+          \  f\"操作员{_bt_g(row, 'operator_id')}\" if _bt_g(row, \"operator_id\") else \"\",\n        _bt_g(row, \"start_time\"\
+          ),\n        f\"{_bt_g(row, 'work_qty')}PNL\" if _bt_g(row, \"work_qty\") else \"\",\n    ]\n    return \"，\".join(p\
+          \ for p in parts if p)\n\n\n_L2_PARAM_PRIORITY = (\n    \"上压力\",\n    \"下压力\",\n    \"压力\",\n    \"PIN\",\n    \"\
+          钉床\",\n    \"对位\",\n    \"平整\",\n    \"治具\",\n    \"显影\",\n)\n_L2_PARAM_SKIP = (\"油墨\", \"批号\", \"颜色\", \"备注\")\n\
+          \n\ndef _compact_param_value(val: str, max_len: int = 18) -> str:\n    s = (val or \"\").strip()\n    if len(s)\
+          \ <= max_len:\n        return s\n    return s[: max_len - 1] + \"…\"\n\n\ndef _l2_param_score(name: str, abnormal_reason:\
+          \ str = \"\") -> int:\n    score = 0\n    for i, kw in enumerate(_L2_PARAM_PRIORITY):\n        if kw in name:\n\
+          \            score += 200 - i * 10\n    abn = abnormal_reason or \"\"\n    for kw in (\"钉床\", \"压伤\", \"压力\", \"\
+          PIN\"):\n        if kw in abn and kw in name:\n            score += 40\n    if any(skip in name for skip in _L2_PARAM_SKIP):\n\
+          \        score -= 80\n    return score\n\n\ndef compact_ws_params_for_l2(\n    params: list[dict],\n    abnormal_reason:\
+          \ str = \"\",\n    *,\n    max_items: int = 4,\n    max_chars: int = 68,\n) -> str:\n    \"\"\"L2 证据标注：优先压力/PIN\
+          \ 类参数，控制总长度。\"\"\"\n    scored: list[tuple[int, str]] = []\n    for p in params:\n        if not isinstance(p, dict):\n\
+          \            continue\n        name = _bt_g(p, \"param_name\")\n        val = _bt_g(p, \"param_value\")\n      \
+          \  if not name or not val:\n            continue\n        part = f\"{name}={_compact_param_value(val)}\"\n     \
+          \   scored.append((_l2_param_score(name, abnormal_reason), part))\n    if not scored:\n        return \"\"\n   \
+          \ scored.sort(key=lambda x: x[0], reverse=True)\n    picked: list[str] = []\n    seen_names: set[str] = set()\n\
+          \    for score, part in scored:\n        if score < 0:\n            continue\n        name = part.split(\"=\", 1)[0]\n\
+          \        if name in seen_names:\n            continue\n        seen_names.add(name)\n        picked.append(part)\n\
+          \        if len(picked) >= max_items:\n            break\n    if not picked:\n        picked = [p for _, p in scored[:max_items]]\n\
+          \    text = \"，\".join(picked)\n    if len(text) > max_chars:\n        text = text[: max_chars - 1] + \"…\"\n  \
+          \  return text\n\n\ndef compact_ws_log_for_l2(ws_log_lines: list[str], max_chars: int = 48) -> str:\n    if not\
+          \ ws_log_lines:\n        return \"\"\n    text = ws_log_lines[0]\n    if len(text) > max_chars:\n        return\
+          \ text[: max_chars - 1] + \"…\"\n    return text\n\n\ndef compact_equipment_for_l2(ws_logs: list[dict], max_chars:\
+          \ int = 20) -> str:\n    for row in ws_logs:\n        if not isinstance(row, dict):\n            continue\n    \
+          \    eq = _bt_g(row, \"equipment_name\")\n        if eq:\n            return eq[: max_chars - 1] + \"…\" if len(eq)\
+          \ > max_chars else eq\n    return \"\"\n\n\ndef summarize_packages_detail(packages: list[dict]) -> dict[str, Any]:\n\
+          \    rows = [r for r in packages if isinstance(r, dict)]\n    if not rows:\n        return {\"has_packages\": False}\n\
+          \n    pkg_qty = 0.0\n    statuses: list[str] = []\n    status_counts: dict[str, int] = {}\n    barcodes: list[str]\
+          \ = []\n    outbound_count = 0\n\n    for row in rows:\n        try:\n            pkg_qty += float(row.get(\"qty\"\
+          ) or 0)\n        except (TypeError, ValueError):\n            pass\n        st = _bt_g(row, \"inventory_status_label\"\
+          )\n        if st:\n            status_counts[st] = status_counts.get(st, 0) + 1\n            if st not in statuses:\n\
+          \                statuses.append(st)\n            if st == \"已出库\":\n                outbound_count += 1\n     \
+          \   bc = _bt_g(row, \"barcode\")\n        if bc and bc not in barcodes:\n            barcodes.append(bc)\n\n   \
+          \ qty_text = str(int(pkg_qty)) if pkg_qty == int(pkg_qty) else str(pkg_qty)\n    count = len(rows)\n    status_part\
+          \ = \"、\".join(f\"{k}×{v}\" for k, v in status_counts.items())\n\n    barcode_hint = \"\"\n    if barcodes:\n  \
+          \      barcode_hint = (\n            f\"条码{barcodes[0]}\"\n            if len(barcodes) == 1\n            else f\"\
+          条码{barcodes[0]}等{count}箱\"\n        )\n\n    detail_d3 = f\"包装{count}箱约{qty_text}PNL\"\n    if barcode_hint or status_part:\n\
+          \        inner = \"，\".join(p for p in (barcode_hint, status_part) if p)\n        detail_d3 = f\"{detail_d3}（{inner}）\"\
+          \n\n    package_summary = f\"包装登记约{qty_text}PNL\"\n    if statuses:\n        package_summary += f\"（{'、'.join(statuses)}）\"\
+          \n\n    return {\n        \"has_packages\": True,\n        \"pkg_count\": count,\n        \"pkg_qty\": pkg_qty,\n\
+          \        \"qty_text\": qty_text,\n        \"outbound_count\": outbound_count,\n        \"statuses\": statuses,\n\
+          \        \"status_summary\": status_part,\n        \"barcode_hint\": barcode_hint,\n        \"detail_d3\": detail_d3,\n\
+          \        \"package_summary\": package_summary,\n    }\n\n\ndef package_shipment_context(ctx: dict[str, Any]) ->\
+          \ dict[str, Any]:\n    batch_trace = ctx.get(\"batch_trace\") if isinstance(ctx.get(\"batch_trace\"), dict) else\
+          \ {}\n    packages = batch_trace.get(\"packages_for_lot\") or []\n    info = summarize_packages_detail(packages)\n\
+          \    if info.get(\"has_packages\"):\n        lot = _bt_g(batch_trace, \"occurrence_lot\")\n        if not lot:\n\
+          \            lot = str(ctx.get(\"occurrence_lot\") or \"\").strip()\n        info[\"occurrence_lot\"] = lot\n  \
+          \  return info\n\n\ndef summarize_batch_trace(trace: dict[str, Any], abnormal_reason: str = \"\") -> dict[str, Any]:\n\
+          \    if not trace or not trace.get(\"has_data\"):\n        return {\"has_data\": False}\n\n    ws_logs = trace.get(\"\
+          ws_log_at_occurrence\") or []\n    params = trace.get(\"ws_params_at_occurrence\") or []\n    ipqc = trace.get(\"\
+          ipqc_at_occurrence\") or []\n    packages = trace.get(\"packages_for_lot\") or []\n\n    ws_log_lines = [summarize_ws_log_line(r)\
+          \ for r in ws_logs if isinstance(r, dict)]\n    param_parts = [\n        f\"{_bt_g(p, 'param_name')}={_bt_g(p, 'param_value')}\"\
+          \n        for p in params\n        if isinstance(p, dict) and _bt_g(p, \"param_name\") and _bt_g(p, \"param_value\"\
+          )\n    ]\n    param_dicts = [p for p in params if isinstance(p, dict)]\n    params_l2 = compact_ws_params_for_l2(param_dicts,\
+          \ abnormal_reason)\n    ws_log_l2 = compact_ws_log_for_l2(ws_log_lines)\n\n    ipqc_lines: list[str] = []\n    for\
+          \ row in ipqc:\n        if not isinstance(row, dict):\n            continue\n        label = _bt_g(row, \"inspect_type_label\"\
+          ) or _bt_g(row, \"inspect_type\")\n        result = _bt_g(row, \"result_label\") or _bt_g(row, \"result_code\")\n\
+          \        when = _bt_g(row, \"inspect_time\")\n        ipqc_lines.append(f\"{label}{result}（{when}）\" if when else\
+          \ f\"{label}{result}\")\n\n    pkg_info = summarize_packages_detail(packages)\n    package_summary = pkg_info.get(\"\
+          package_summary\") or \"\"\n    equipment_l2 = compact_equipment_for_l2(ws_logs)\n    ipqc_l3 = mes_ipqc_l3_tag(trace)\n\
+          \n    return {\n        \"has_data\": True,\n        \"occurrence_lot\": _bt_g(trace, \"occurrence_lot\"),\n   \
+          \     \"occurrence_process\": _bt_g(trace, \"occurrence_process\"),\n        \"ws_log_summary\": \"；\".join(ws_log_lines[:4]),\n\
+          \        \"ws_log_summary_l2\": ws_log_l2,\n        \"equipment_l2\": equipment_l2,\n        \"ws_params_text\"\
+          : \"，\".join(param_parts[:8]),\n        \"ws_params_text_l2\": params_l2,\n        \"ipqc_summary\": \"；\".join(ipqc_lines[:4]),\n\
+          \        \"ipqc_l3_tag\": ipqc_l3,\n        \"package_summary\": package_summary,\n        \"package_detail_d3\"\
+          : pkg_info.get(\"detail_d3\") or \"\",\n        \"package_outbound_count\": pkg_info.get(\"outbound_count\") or\
+          \ 0,\n    }\n\n\ndef mes_l2_evidence_tag(trace: dict[str, Any] | None, abnormal_reason: str = \"\") -> str:\n  \
+          \  summary = summarize_batch_trace(trace or {}, abnormal_reason)\n    if not summary.get(\"has_data\"):\n      \
+          \  return \"\"\n    params = summary.get(\"ws_params_text_l2\") or summary.get(\"ws_params_text\")\n    eq = summary.get(\"\
+          equipment_l2\") or \"\"\n    if params:\n        if eq and len(params) + len(eq) + 1 <= 68:\n            return\
+          \ f\"[MES:{params}@{eq}]\"\n        return f\"[MES:{params}]\"\n    ws = summary.get(\"ws_log_summary_l2\") or summary.get(\"\
+          ws_log_summary\")\n    if ws:\n        return f\"[MES:{ws[:80]}]\"\n    return \"\"\n\n\ndef mes_ipqc_l3_tag(trace:\
+          \ dict[str, Any] | None, abnormal_reason: str = \"\") -> str:\n    if not trace or not trace.get(\"has_data\"):\n\
+          \        return \"\"\n    ipqc = trace.get(\"ipqc_at_occurrence\") or []\n    for row in ipqc:\n        if not isinstance(row,\
+          \ dict):\n            continue\n        label = _bt_g(row, \"inspect_type_label\") or _bt_g(row, \"inspect_type\"\
+          ) or \"IPQC\"\n        result = _bt_g(row, \"result_label\") or _bt_g(row, \"result_code\")\n        if not result:\n\
+          \            continue\n        short = f\"{label}{result}\"\n        if len(short) > 28:\n            short = short[:27]\
+          \ + \"…\"\n        return f\"[MES:{short}]\"\n    return \"\"\n\n\ndef d6_criteria_from_batch_trace(\n    trace:\
+          \ dict[str, Any] | None,\n    process: str = \"\",\n) -> list[str]:\n    summary = summarize_batch_trace(trace or\
+          \ {})\n    if not summary.get(\"has_data\"):\n        return []\n    items: list[str] = []\n    lot = summary.get(\"\
+          occurrence_lot\") or \"异常批次\"\n    proc = process or summary.get(\"occurrence_process\") or \"相关工序\"\n\n    if summary.get(\"\
+          ipqc_summary\"):\n        ipqc = summary[\"ipqc_summary\"]\n        if \"不合格\" in ipqc:\n            items.append(\n\
+          \                f\"【验D5-L3】批次{lot}在{proc} IPQC与D5点检/SOP修订后复测合格，\"\n                f\"改善前记录为{ipqc[:36]}\"\n   \
+          \         )\n        else:\n            items.append(\n                f\"【验D5-L3】批次{lot}在{proc} IPQC首件/巡检连续合格（{ipqc[:36]}），\"\
+          \n                f\"与D5点检标准一致\"\n            )\n\n    if summary.get(\"package_summary\"):\n        outbound =\
+          \ int(summary.get(\"package_outbound_count\") or 0)\n        pkg = summary.get(\"package_summary\") or \"\"\n  \
+          \      if outbound > 0:\n            items.append(\n                f\"【验D6-出货】核对{pkg}，异常批次已拦截/召回，\"\n         \
+          \       f\"已出库{outbound}箱完成在途拦截与客户通报\"\n            )\n        else:\n            items.append(\n              \
+          \  f\"【验D6-出货】核对{pkg}，确认异常批次未出库或已完成隔离标识，禁止发运\"\n            )\n    return items[:2]\n\n\ndef pending_items_from_batch_trace(\n\
+          \    trace: dict[str, Any] | None,\n    abnormal_reason: str = \"\",\n) -> list[str]:\n    \"\"\"有 MES 批次证据时，用已核对事实替代泛化「待现场确认」。\"\
+          \"\"\n    summary = summarize_batch_trace(trace or {}, abnormal_reason)\n    if not summary.get(\"has_data\"):\n\
+          \        return []\n    items: list[str] = []\n    lot = summary.get(\"occurrence_lot\")\n    proc = summary.get(\"\
+          occurrence_process\")\n    ws_short = summary.get(\"ws_log_summary_l2\")\n    if ws_short:\n        items.append(f\"\
+          已核对MES：批次{lot}在{proc}过站 {ws_short}\")\n    params_short = summary.get(\"ws_params_text_l2\")\n    if params_short:\n\
+          \        items.append(f\"已核对MES：批次{lot}在{proc}报工参数 {params_short}\")\n    if summary.get(\"ipqc_summary\"):\n  \
+          \      items.append(\n            f\"已核对MES：批次{lot}在{proc} IPQC {summary['ipqc_summary']}\"\n        )\n    if summary.get(\"\
+          package_summary\"):\n        items.append(\n            f\"已核对MES：批次{lot} {summary['package_summary']}\"\n     \
+          \   )\n    return items[:4]\n\n\nimport re\nfrom typing import Any, Callable\n\nD3_TITLE = \"紧急遏制措施（24h内执行）\"\n\
+          LOW_DEFECT_RATE_PCT = 10.0\nLARGE_SHIPMENT_QTY = 5000.0\nMAX_D3_ITEMS = 8\n_D3_ITEM_NUM_PREFIX = re.compile(r\"\
+          ^\\d+\\.\\s*\")\n\n_PROCESS_PLACEHOLDERS = frozenset({\"\", \"待确认\", \"相关\", \"未知\", \"N/A\", \"无\"})\n\n\ndef _ctx_g(row:\
+          \ dict | None, *keys: str, default: str = \"\") -> str:\n    if not row:\n        return default\n    for key in\
+          \ keys:\n        if key in row and row[key] is not None:\n            s = str(row[key]).strip()\n            if\
+          \ s and s.lower() != \"null\":\n                return s\n    return default\n\n\ndef _parse_qty(val: Any) -> float:\n\
+          \    if val is None or val == \"\":\n        return 0.0\n    try:\n        return float(val)\n    except (TypeError,\
+          \ ValueError):\n        s = str(val).strip().replace(\",\", \"\")\n        try:\n            return float(s)\n \
+          \       except ValueError:\n            return 0.0\n\n\ndef _package_shipment_context(ctx: dict) -> dict[str, Any]:\n\
+          \    fn = globals().get(\"package_shipment_context\")\n    if callable(fn):\n        return fn(ctx)\n    try:\n\
+          \        from mes_batch_trace import package_shipment_context as _psc\n\n        return _psc(ctx)\n    except ImportError:\n\
+          \        return {\"has_packages\": False}\n\n\ndef _format_rate(val: Any) -> str:\n    if val is None or val ==\
+          \ \"\":\n        return \"\"\n    try:\n        f = float(val)\n        return f\"{f:.2f}%\"\n    except (TypeError,\
+          \ ValueError):\n        s = str(val).strip()\n        return s if \"%\" in s else f\"{s}%\"\n\n\ndef _format_qty(val:\
+          \ Any) -> str:\n    if val is None or val == \"\":\n        return \"\"\n    try:\n        f = float(val)\n    \
+          \    if f == int(f):\n            return str(int(f))\n        return str(f)\n    except (TypeError, ValueError):\n\
+          \        return str(val).strip()\n\n\ndef _parse_defect_rate_pct(ctx: dict) -> float | None:\n    raw = _ctx_g(ctx,\
+          \ \"defect_rate\")\n    if not raw:\n        return None\n    text = str(raw).strip().replace(\"%\", \"\").replace(\"\
+          \ \", \"\")\n    try:\n        return float(text)\n    except (TypeError, ValueError):\n        return None\n\n\n\
+          def _is_low_defect_rate(ctx: dict) -> bool:\n    rate = _parse_defect_rate_pct(ctx)\n    return rate is not None\
+          \ and rate < LOW_DEFECT_RATE_PCT\n\n\ndef _is_valid_process_label(proc: str) -> bool:\n    p = (proc or \"\").strip().replace(\"\
+          工序\", \"\")\n    return bool(p) and p not in _PROCESS_PLACEHOLDERS\n\n\ndef _normalize_process_label(text: str)\
+          \ -> str:\n    return (text or \"\").strip().replace(\"工序\", \"\")\n\n\ndef _process_name_matches(focus: str, process_name:\
+          \ str) -> bool:\n    f = _normalize_process_label(focus)\n    p = _normalize_process_label(process_name)\n    if\
+          \ not f or not p:\n        return False\n    return f in p or p in f\n\n\ndef _is_real_mes_desc(mes_desc: str, user_reason:\
+          \ str) -> bool:\n    mes = (mes_desc or \"\").strip()\n    user = (user_reason or \"\").strip()\n    if not mes\
+          \ or mes == user:\n        return False\n    if user and user in mes and len(mes) > len(user) + 8:\n        return\
+          \ True\n    return len(mes) > max(len(user) + 10, 20)\n\n\ndef _sanitize_problem_desc(text: str) -> str:\n    t\
+          \ = (text or \"\").strip()\n    if not t:\n        return t\n    for phrase in (\n        \"请知悉\",\n        \"请知悉查找原因\"\
           ,\n        \"查找原因，并提供有效的改善措施\",\n        \"查找原因并提供有效的改善措施\",\n        \"并提供有效的改善措施\",\n        \"并提供有效改进措施\",\n\
           \        \"查找原因\",\n    ):\n        t = t.replace(phrase, \"\")\n    t = re.sub(r\"[，,。\\s]+$\", \"\", t)\n    t\
           \ = re.sub(r\"^[，,。\\s]+\", \"\", t)\n    return t.strip()\n\n\ndef _build_problem_summary(part_no: str, abnormal_reason:\
@@ -478,63 +610,85 @@ workflow:
           \           f\"按异常特征100%复检并标识，合格加贴放行标签、不合格禁止出货\"\n        )\n    if _is_low_defect_rate(ctx):\n        ship = _parse_qty(ctx.get(\"\
           shipment_quantity\"))\n        if has_wip or ship > 0:\n            line += \"；低不良率场景仍须按登记出货/在制范围加严全检，不得因不良率低而放宽\"\
           \n    return line\n\n\ndef _d3_shipment_trace_line(\n    ctx: dict,\n    *,\n    has_wip: bool,\n    ship_qty: float,\n\
-          \    defect_qty: float,\n) -> str | None:\n    if ship_qty <= 0:\n        return None\n    qty_text = _format_qty(ship_qty)\n\
-          \    large = ship_qty >= LARGE_SHIPMENT_QTY\n\n    if has_wip and defect_qty > 0 and abs(ship_qty - defect_qty)\
-          \ < 0.01:\n        return (\n            f\"核查MES登记出货约{qty_text}PNL：本批异常品均为在制品已隔离加严，\"\n            f\"经比对上述出货登记非本异常批次/暂无关联出货需拦截\"\
-          \n        )\n\n    if has_wip:\n        if large:\n            return (\n                f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\
-          \n                f\"已通过主责工序的在制按异常特征100%全检隔离；\"\n                f\"已出货批次启动批次追溯、在途拦截及客户端风险通报\"\n            )\n\
-          \        return (\n            f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\n            f\"已通过主责工序的在制按异常特征全检隔离；\"\n  \
-          \          f\"评估关联出货批次，启动追溯/拦截并记录比对结果\"\n        )\n\n    if large:\n        return (\n            f\"追溯出货记录（登记约{qty_text}PNL，大批量），\"\
-          \n            f\"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检\"\n        )\n    low_prefix = \"虽不良率较低，仍\" if _is_low_defect_rate(ctx)\
-          \ else \"\"\n    return (\n        f\"{low_prefix}追溯出货记录（登记出货数量约{qty_text}PNL），\"\n        f\"评估并启动召回/拦截在途货物\"\n\
-          \    )\n\n\ndef _d3_empty_shipment_line(*, has_wip: bool) -> str:\n    scope = \"在制/WIP\" if has_wip else \"在制/WIP/线边库存\"\
-          \n    return (\n        f\"MES出货数量登记为空/缺失，按{scope}范围100%排查相关批次，\"\n        f\"数量登记缺失不豁免围堵；确认后再评估出货关联风险\"\n    )\n\
-          \n\ndef _d3_film_scratch_inspect_line(abnormal: str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in\
-          \ text for k in (\"菲林擦花\", \"菲林擦伤\", \"菲林印\", \"菲林划伤\", \"定位菲林\")):\n        return (\n            \"建立临时检验标准：5倍放大镜全检线路图形，可见擦花/压痕/脏污判NG，\"\
-          \n            \"工位保留OK/NG限度样本；100%复检在制/库存品并标识隔离\"\n        )\n    return None\n\n\ndef _d3_should_skip_pad_offset_line(items:\
-          \ list[str], has_wip: bool) -> bool:\n    if any(k in i for k in (\"X-RAY\", \"AOI\") for i in items):\n       \
-          \ return True\n    if not has_wip and items:\n        head = items[0]\n        if any(k in head for k in (\"100%复检\"\
-          , \"100%全检\", \"按异常特征\")):\n            return True\n    return False\n\n\ndef _d3_pad_offset_inspect_line(abnormal:\
-          \ str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in text for k in (\"PAD\", \"偏位\", \"BGA\", \"\
-          图形偏移\", \"对位\", \"Mark\")):\n        return (\n            \"对库存品、在制品及线边半成品按PAD/图形偏位特征100% X-RAY或AOI全尺寸复测，\"\n \
-          \           \"超差品标识隔离，合格品加贴放行标签，不合格品禁止出货或流转\"\n        )\n    return None\n\n\ndef _d3_via_mask_inspect_line(abnormal:\
-          \ str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in text for k in (\"过孔\", \"VIA\", \"Via\", \"\
-          via\", \"掉油\", \"露铜\")):\n        return (\n            \"对异常批次100%过孔/VIA/定位点掉油位显微或AVI加严复检并标识隔离，\"\n           \
-          \ \"不合格品禁止流入下道工序\"\n        )\n    return None\n\n\ndef _d3_board_thickness_line(abnormal: str) -> str | None:\n\
-          \    text = abnormal or \"\"\n    if any(k in text for k in (\"板厚\", \"厚度不合格\", \"厚度超差\")):\n        return (\n\
-          \            \"对异常批次按EQ/客户图纸复测板厚（≥3点/PCS，记录量具/点位/是否含白油字符层）并隔离超差品\"\n        )\n    return None\n\n\ndef _has_wip_split_tags(items:\
-          \ list[str]) -> bool:\n    text = \"\\n\".join(items)\n    if re.search(r\"【[^】]*、[^】]*·前道】\", text):\n        return\
-          \ False\n    if re.search(r\"【[^】]*、[^】]*·后道】\", text):\n        return False\n    return \"·前道】\" in text and \"\
-          ·后道】\" in text\n\n\ndef _has_merged_wip_inspect(items: list[str]) -> bool:\n    for item in items:\n        if \"\
-          ·前道】\" in item or \"·后道】\" in item or \"·主责】\" in item[:20]:\n            continue\n        if re.search(r\"对在[^（]+、[^（]+工序\"\
-          , item) and \"100%\" in item:\n            return True\n    return False\n\n\ndef _has_shipment_trace_line(items:\
-          \ list[str]) -> bool:\n    blob = \"\\n\".join(str(i) for i in items)\n    return any(k in blob for k in (\"出货\"\
-          , \"MES登记\", \"追溯出货\", \"已登记出货\", \"核查MES\"))\n\n\ndef _has_customer_notify_line(items: list[str]) -> bool:\n  \
-          \  return any(\"通知\" in i and (\"客户\" in i or \"品质异常\" in i) for i in items)\n\n\ndef append_d3_shipment_and_notify(items:\
+          \    defect_qty: float,\n) -> str | None:\n    pkg_ctx = _package_shipment_context(ctx)\n    pkg_detail = str(pkg_ctx.get(\"\
+          detail_d3\") or \"\").strip() if pkg_ctx.get(\"has_packages\") else \"\"\n    pkg_qty = float(pkg_ctx.get(\"pkg_qty\"\
+          ) or 0) if pkg_ctx.get(\"has_packages\") else 0.0\n    effective_qty = ship_qty\n    if pkg_qty > 0:\n        effective_qty\
+          \ = max(ship_qty, pkg_qty)\n\n    if effective_qty <= 0 and not pkg_detail:\n        return None\n\n    qty_text\
+          \ = _format_qty(effective_qty) if effective_qty > 0 else str(pkg_ctx.get(\"qty_text\") or \"\")\n    large = effective_qty\
+          \ >= LARGE_SHIPMENT_QTY\n\n    if pkg_detail:\n        if has_wip and defect_qty > 0 and ship_qty > 0 and abs(ship_qty\
+          \ - defect_qty) < 0.01:\n            return (\n                f\"核查MES{pkg_detail}：本批异常品均为在制品已隔离加严，\"\n       \
+          \         f\"经比对上述包装/出货登记非本异常批次/暂无关联出货需拦截\"\n            )\n\n        outbound = int(pkg_ctx.get(\"outbound_count\"\
+          ) or 0)\n        if has_wip:\n            if outbound > 0:\n                return (\n                    f\"对在制/WIP与已出库包装分开处置：已通过主责工序的在制按异常特征100%全检隔离；\"\
+          \n                    f\"MES{pkg_detail}含已出库{outbound}箱，启动批次追溯/在途拦截及客户端风险通报\"\n                )\n            if\
+          \ large:\n                return (\n                    f\"对在制/WIP与已登记包装分开处置：\"\n                    f\"已通过主责工序的在制按异常特征100%全检隔离；\"\
+          \n                    f\"核查MES{pkg_detail}，启动批次追溯/在途拦截及客户端风险通报\"\n                )\n            return (\n    \
+          \            f\"对在制/WIP与已登记包装分开处置：\"\n                f\"已通过主责工序的在制按异常特征全检隔离；\"\n                f\"核查MES{pkg_detail}，评估关联出货并记录比对结果\"\
+          \n            )\n\n        if outbound > 0:\n            return (\n                f\"追溯MES{pkg_detail}，启动批次追溯/在途拦截/客户端风险通报，\"\
+          \n                f\"按异常特征100%复检\"\n            )\n        lot = str(pkg_ctx.get(\"occurrence_lot\") or \"\").strip()\n\
+          \        statuses = pkg_ctx.get(\"statuses\") if isinstance(pkg_ctx.get(\"statuses\"), list) else []\n        if\
+          \ lot and any(\"已入库\" in str(s) for s in statuses):\n            return (\n                f\"核查MES{pkg_detail}：异常批次{lot}已入库待发运，\"\
+          \n                f\"加贴隔离标识并禁止出库直至复检合格\"\n            )\n        low_prefix = \"虽不良率较低，仍\" if _is_low_defect_rate(ctx)\
+          \ else \"\"\n        return (\n            f\"{low_prefix}追溯MES{pkg_detail}，确认包装/出库状态并启动拦截或召回评估\"\n        )\n\n\
+          \    qty_text = _format_qty(ship_qty)\n    large = ship_qty >= LARGE_SHIPMENT_QTY\n\n    if has_wip and defect_qty\
+          \ > 0 and abs(ship_qty - defect_qty) < 0.01:\n        return (\n            f\"核查MES登记出货约{qty_text}PNL：本批异常品均为在制品已隔离加严，\"\
+          \n            f\"经比对上述出货登记非本异常批次/暂无关联出货需拦截\"\n        )\n\n    if has_wip:\n        if large:\n            return\
+          \ (\n                f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\n                f\"已通过主责工序的在制按异常特征100%全检隔离；\"\n    \
+          \            f\"已出货批次启动批次追溯、在途拦截及客户端风险通报\"\n            )\n        return (\n            f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\
+          \n            f\"已通过主责工序的在制按异常特征全检隔离；\"\n            f\"评估关联出货批次，启动追溯/拦截并记录比对结果\"\n        )\n\n    if large:\n\
+          \        return (\n            f\"追溯出货记录（登记约{qty_text}PNL，大批量），\"\n            f\"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检\"\
+          \n        )\n    low_prefix = \"虽不良率较低，仍\" if _is_low_defect_rate(ctx) else \"\"\n    return (\n        f\"{low_prefix}追溯出货记录（登记出货数量约{qty_text}PNL），\"\
+          \n        f\"评估并启动召回/拦截在途货物\"\n    )\n\n\ndef _d3_empty_shipment_line(*, has_wip: bool) -> str:\n    scope = \"\
+          在制/WIP\" if has_wip else \"在制/WIP/线边库存\"\n    return (\n        f\"MES出货数量登记为空/缺失，按{scope}范围100%排查相关批次，\"\n    \
+          \    f\"数量登记缺失不豁免围堵；确认后再评估出货关联风险\"\n    )\n\n\ndef _d3_film_scratch_inspect_line(abnormal: str) -> str | None:\n\
+          \    text = abnormal or \"\"\n    if any(k in text for k in (\"菲林擦花\", \"菲林擦伤\", \"菲林印\", \"菲林划伤\", \"定位菲林\")):\n\
+          \        return (\n            \"建立临时检验标准：5倍放大镜全检线路图形，可见擦花/压痕/脏污判NG，\"\n            \"工位保留OK/NG限度样本；100%复检在制/库存品并标识隔离\"\
+          \n        )\n    return None\n\n\ndef _d3_should_skip_pad_offset_line(items: list[str], has_wip: bool) -> bool:\n\
+          \    if any(k in i for k in (\"X-RAY\", \"AOI\") for i in items):\n        return True\n    if not has_wip and items:\n\
+          \        head = items[0]\n        if any(k in head for k in (\"100%复检\", \"100%全检\", \"按异常特征\")):\n            return\
+          \ True\n    return False\n\n\ndef _d3_pad_offset_inspect_line(abnormal: str) -> str | None:\n    text = abnormal\
+          \ or \"\"\n    if any(k in text for k in (\"PAD\", \"偏位\", \"BGA\", \"图形偏移\", \"对位\", \"Mark\")):\n        return\
+          \ (\n            \"对库存品、在制品及线边半成品按PAD/图形偏位特征100% X-RAY或AOI全尺寸复测，\"\n            \"超差品标识隔离，合格品加贴放行标签，不合格品禁止出货或流转\"\
+          \n        )\n    return None\n\n\ndef _d3_via_mask_inspect_line(abnormal: str) -> str | None:\n    text = abnormal\
+          \ or \"\"\n    if any(k in text for k in (\"过孔\", \"VIA\", \"Via\", \"via\", \"掉油\", \"露铜\")):\n        return (\n\
+          \            \"对异常批次100%过孔/VIA/定位点掉油位显微或AVI加严复检并标识隔离，\"\n            \"不合格品禁止流入下道工序\"\n        )\n    return None\n\
+          \n\ndef _d3_board_thickness_line(abnormal: str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in text\
+          \ for k in (\"板厚\", \"厚度不合格\", \"厚度超差\")):\n        return (\n            \"对异常批次按EQ/客户图纸复测板厚（≥3点/PCS，记录量具/点位/是否含白油字符层）并隔离超差品\"\
+          \n        )\n    return None\n\n\ndef _has_wip_split_tags(items: list[str]) -> bool:\n    text = \"\\n\".join(items)\n\
+          \    if re.search(r\"【[^】]*、[^】]*·前道】\", text):\n        return False\n    if re.search(r\"【[^】]*、[^】]*·后道】\", text):\n\
+          \        return False\n    return \"·前道】\" in text and \"·后道】\" in text\n\n\ndef _has_merged_wip_inspect(items:\
+          \ list[str]) -> bool:\n    for item in items:\n        if \"·前道】\" in item or \"·后道】\" in item or \"·主责】\" in item[:20]:\n\
+          \            continue\n        if re.search(r\"对在[^（]+、[^（]+工序\", item) and \"100%\" in item:\n            return\
+          \ True\n    return False\n\n\ndef _has_shipment_trace_line(items: list[str]) -> bool:\n    blob = \"\\n\".join(str(i)\
+          \ for i in items)\n    return any(\n        k in blob\n        for k in (\n            \"出货\",\n            \"MES登记\"\
+          ,\n            \"追溯出货\",\n            \"已登记出货\",\n            \"核查MES\",\n            \"MES包装\",\n            \"\
+          包装追溯\",\n            \"追溯MES\",\n        )\n    )\n\n\ndef _has_customer_notify_line(items: list[str]) -> bool:\n\
+          \    return any(\"通知\" in i and (\"客户\" in i or \"品质异常\" in i) for i in items)\n\n\ndef append_d3_shipment_and_notify(items:\
           \ list[str], ctx: dict) -> list[str]:\n    \"\"\"WIP 分条已正确但缺出货追溯/客户通知时，补末尾条目（不重建前段）。\"\"\"\n    out = list(items)\n\
           \    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"wip_status\"), dict) else {}\n    has_wip = bool(wip.get(\"\
           has_wip\"))\n    ship_qty = _parse_qty(ctx.get(\"shipment_quantity\"))\n    defect_qty = _parse_qty(ctx.get(\"defect_quantity\"\
-          ))\n    customer = _ctx_g(ctx, \"customer_name\")\n\n    to_add: list[str] = []\n    if ship_qty > 0 and not _has_shipment_trace_line(out):\n\
-          \        trace = _d3_shipment_trace_line(\n            ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty\n\
-          \        )\n        if trace:\n            to_add.append(trace)\n    if customer and not _has_customer_notify_line(out):\n\
-          \        to_add.append(f\"立即通知{customer}品质异常情况\")\n    elif ship_qty > 0 and not customer and not _has_customer_notify_line(out):\n\
-          \        to_add.append(\"通知客户品质异常情况\")\n\n    if to_add:\n        out.extend(_enrich_d3_items(to_add, ctx))\n\n\
-          \    cap = MAX_D3_ITEMS if has_wip else 6\n    return out[:cap]\n\n\ndef d3_needs_rebuild(items: list[str], ctx:\
-          \ dict) -> bool:\n    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"wip_status\"), dict) else {}\n    if\
-          \ not wip.get(\"has_wip\"):\n        return False\n    procs = _wip_processes(ctx)\n    if len(procs) < 2:\n   \
-          \     return False\n    if not _is_valid_process_label(_ctx_g(ctx, \"occurrence_process\")):\n        return True\n\
-          \    if not items:\n        return True\n    blob = \"\\n\".join(str(i) for i in items)\n    if \"待确认\" in blob:\n\
-          \        return True\n    if re.search(r\"【[^】]*、[^】]*·前道】\", blob):\n        return True\n    if re.search(r\"\
-          【[^】]*、[^】]*·后道】\", blob):\n        return True\n    if _has_merged_wip_inspect(items):\n        return True\n \
-          \   if not _has_wip_split_tags(items):\n        return True\n    return False\n\n\ndef build_d3_containment(ctx:\
+          ))\n    pkg_ctx = _package_shipment_context(ctx)\n    has_ship_trace = ship_qty > 0 or bool(pkg_ctx.get(\"has_packages\"\
+          ))\n\n    to_add: list[str] = []\n    if has_ship_trace and not _has_shipment_trace_line(out):\n        trace =\
+          \ _d3_shipment_trace_line(\n            ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty\n       \
+          \ )\n        if trace:\n            to_add.append(trace)\n    customer = _ctx_g(ctx, \"customer_name\")\n    if\
+          \ customer and not _has_customer_notify_line(out):\n        to_add.append(f\"立即通知{customer}品质异常情况\")\n    elif ship_qty\
+          \ > 0 and not customer and not _has_customer_notify_line(out):\n        to_add.append(\"通知客户品质异常情况\")\n\n    if\
+          \ to_add:\n        out.extend(_enrich_d3_items(to_add, ctx))\n\n    cap = MAX_D3_ITEMS if has_wip else 6\n    return\
+          \ out[:cap]\n\n\ndef d3_needs_rebuild(items: list[str], ctx: dict) -> bool:\n    wip = ctx.get(\"wip_status\") if\
+          \ isinstance(ctx.get(\"wip_status\"), dict) else {}\n    if not wip.get(\"has_wip\"):\n        return False\n  \
+          \  procs = _wip_processes(ctx)\n    if len(procs) < 2:\n        return False\n    if not _is_valid_process_label(_ctx_g(ctx,\
+          \ \"occurrence_process\")):\n        return True\n    if not items:\n        return True\n    blob = \"\\n\".join(str(i)\
+          \ for i in items)\n    if \"待确认\" in blob:\n        return True\n    if re.search(r\"【[^】]*、[^】]*·前道】\", blob):\n\
+          \        return True\n    if re.search(r\"【[^】]*、[^】]*·后道】\", blob):\n        return True\n    if _has_merged_wip_inspect(items):\n\
+          \        return True\n    if not _has_wip_split_tags(items):\n        return True\n    return False\n\n\ndef build_d3_containment(ctx:\
           \ dict, part_no: str = \"\") -> dict:\n    items: list[str] = []\n    occurrence = _ctx_g(ctx, \"occurrence_process\"\
           ) or \"相关\"\n    customer = _ctx_g(ctx, \"customer_name\")\n\n    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"\
           wip_status\"), dict) else {}\n    has_wip = bool(wip.get(\"has_wip\"))\n    ship_qty = _parse_qty(ctx.get(\"shipment_quantity\"\
-          ))\n    defect_qty = _parse_qty(ctx.get(\"defect_quantity\"))\n\n    if has_wip:\n        stop = _d3_stop_items(ctx)\n\
-          \        items.extend(stop)\n        items.append(_d3_full_inspect_line(ctx, has_wip=True, occurrence=occurrence))\n\
-          \    elif ship_qty > 0 or defect_qty > 0:\n        items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))\n\
-          \        post_hold = _d3_post_route_hold_line(ctx, occurrence)\n        if post_hold:\n            items.append(post_hold)\n\
-          \n    abnormal_blob = _ctx_g(ctx, \"abnormal_reason\") or _ctx_g(ctx, \"problem_desc\")\n    film_line = _d3_film_scratch_inspect_line(abnormal_blob)\n\
+          ))\n    defect_qty = _parse_qty(ctx.get(\"defect_quantity\"))\n    pkg_ctx = _package_shipment_context(ctx)\n\n\
+          \    if has_wip:\n        stop = _d3_stop_items(ctx)\n        items.extend(stop)\n        items.append(_d3_full_inspect_line(ctx,\
+          \ has_wip=True, occurrence=occurrence))\n    elif ship_qty > 0 or defect_qty > 0 or pkg_ctx.get(\"has_packages\"\
+          ):\n        items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))\n        post_hold =\
+          \ _d3_post_route_hold_line(ctx, occurrence)\n        if post_hold:\n            items.append(post_hold)\n\n    abnormal_blob\
+          \ = _ctx_g(ctx, \"abnormal_reason\") or _ctx_g(ctx, \"problem_desc\")\n    film_line = _d3_film_scratch_inspect_line(abnormal_blob)\n\
           \    if film_line and not any(k in i for k in (\"放大镜\", \"限度样本\", \"擦花\") for i in items):\n        items.append(film_line)\n\
           \    pad_line = _d3_pad_offset_inspect_line(abnormal_blob)\n    if pad_line and not _d3_should_skip_pad_offset_line(items,\
           \ has_wip):\n        if not any(k in i for k in (\"X-RAY\", \"AOI\", \"PAD\", \"偏位\") for i in items):\n       \
@@ -542,45 +696,45 @@ workflow:
           过孔\" in i or \"VIA\" in i for i in items):\n        items.append(via_line)\n    thick_line = _d3_board_thickness_line(abnormal_blob)\n\
           \    if thick_line and not any(\"板厚\" in i or \"测厚\" in i for i in items):\n        items.append(thick_line)\n\n\
           \    trace = _d3_shipment_trace_line(\n        ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty\n\
-          \    )\n    if trace:\n        items.append(trace)\n    elif ship_qty <= 0:\n        items.append(_d3_empty_shipment_line(has_wip=has_wip))\n\
-          \n    if customer:\n        items.append(f\"立即通知{customer}品质异常情况\")\n    elif items:\n        items.append(\"通知客户品质异常情况\"\
-          )\n\n    if not items:\n        isolate = _format_isolate_batch_clause(ctx, occurrence)\n        items = [\n   \
-          \         f\"{isolate}暂停该料号{occurrence}工序生产\",\n            \"对在制品及已产出产品进行100%全检\",\n            _d3_empty_shipment_line(has_wip=False),\n\
-          \            \"通知客户品质异常情况\",\n        ]\n\n    cap = MAX_D3_ITEMS if has_wip else 6\n    return {\"title\": D3_TITLE,\
-          \ \"items\": _enrich_d3_items(items[:cap], ctx)}\n\n\ndef rebuild_d2_d3_sections(\n    ctx: dict,\n    part_no:\
-          \ str,\n    abnormal_reason: str,\n    *,\n    apply_process_resolution: Callable[[dict, str], Any] | None = None,\n\
-          \    patch_d2_d3_with_process: Callable[..., Any] | None = None,\n) -> dict:\n    \"\"\"工序解析后完整重建 D2/D3。\"\"\"\n\
-          \    if apply_process_resolution:\n        apply_process_resolution(ctx, abnormal_reason)\n    problem_summary =\
-          \ _build_problem_summary(part_no, abnormal_reason, ctx)\n    ctx[\"d2_problem\"] = {\n        \"product\": f\"料号：{part_no}\"\
-          ,\n        \"phenomenon\": problem_summary,\n        \"discovery_process\": _ctx_g(ctx, \"occurrence_process\")\
-          \ or \"待确认\",\n        \"affected_qty\": _ctx_g(ctx, \"defect_quantity\") or \"见追溯报告\",\n    }\n    ctx[\"d3_containment\"\
-          ] = build_d3_containment(ctx, part_no)\n    if patch_d2_d3_with_process:\n        patch_d2_d3_with_process(ctx,\
-          \ part_no, abnormal_reason)\n    return ctx\n\n\ndef _parse_json(raw: Any) -> dict:\n    \"\"\"解析 JSON；自动剥掉 Dify\
-          \ HTTP 节点外层（body / status_code / headers）。\"\"\"\n    if raw is None:\n        return {}\n    if isinstance(raw,\
-          \ dict):\n        if \"body\" in raw and isinstance(raw[\"body\"], (str, dict)):\n            return _parse_json(raw[\"\
-          body\"])\n        return raw\n    if isinstance(raw, str):\n        text = raw.strip()\n        if not text:\n \
-          \           return {}\n        try:\n            val = json.loads(text)\n            return _parse_json(val) if\
-          \ isinstance(val, dict) else {}\n        except json.JSONDecodeError:\n            return {}\n    return {}\n\n\n\
-          def _g(row: dict | None, *keys: str, default: str = \"\") -> str:\n    if not row:\n        return default\n   \
-          \ for key in keys:\n        if key in row and row[key] is not None:\n            s = str(row[key]).strip()\n   \
-          \         if s and s.lower() != \"null\":\n                return s\n    return default\n\n\ndef _date_only(text:\
-          \ str) -> str:\n    if not text:\n        return \"\"\n    return text.split(\" \")[0].split(\"T\")[0]\n\n\ndef\
-          \ _format_rate(val: Any) -> str:\n    if val is None or val == \"\":\n        return \"\"\n    try:\n        f =\
-          \ float(val)\n        return f\"{f:.2f}%\"\n    except (TypeError, ValueError):\n        s = str(val).strip()\n\
-          \        return s if \"%\" in s else f\"{s}%\"\n\n\ndef _format_qty(val: Any) -> str:\n    if val is None or val\
-          \ == \"\":\n        return \"\"\n    try:\n        f = float(val)\n        if f == int(f):\n            return str(int(f))\n\
-          \        return str(f)\n    except (TypeError, ValueError):\n        return str(val).strip()\n\n\ndef _product_stage(val:\
-          \ str) -> str:\n    if not val:\n        return \"\"\n    return PRODUCT_STAGE_MAP.get(val, val)\n\n\ndef _extract_mes_rows(data:\
-          \ dict) -> list[dict]:\n    inner = data.get(\"data\") or data.get(\"Data\")\n    if isinstance(inner, dict):\n\
-          \        rows = inner.get(\"Datas\") or inner.get(\"datas\") or inner.get(\"Data\")\n        if isinstance(rows,\
-          \ list):\n            return [r for r in rows if isinstance(r, dict)]\n    for key in (\"Datas\", \"datas\", \"\
-          rows\", \"Rows\", \"list\", \"items\"):\n        val = data.get(key)\n        if isinstance(val, list):\n      \
-          \      return [r for r in val if isinstance(r, dict)]\n    return []\n\n\ndef _pick_mes_record(rows: list[dict],\
-          \ part_no: str) -> dict | None:\n    if not rows:\n        return None\n    key = (part_no or \"\").strip().upper()\n\
-          \    if key:\n        for row in rows:\n            item = _g(row, \"CITEM_NO\", \"citem_no\").upper()\n       \
-          \     if item == key:\n                return row\n    return rows[0]\n\n\ndef _is_fastapi_bundle(data: dict) ->\
-          \ bool:\n    return any(k in data for k in (\"primary_complaint\", \"defect_stats\", \"historical_complaints\",\
-          \ \"d1_team\"))\n\n\ndef _is_mes_get_page_data(data: dict) -> bool:\n    rows = _extract_mes_rows(data)\n    return\
+          \    )\n    if trace:\n        items.append(trace)\n    elif ship_qty <= 0 and not pkg_ctx.get(\"has_packages\"\
+          ):\n        items.append(_d3_empty_shipment_line(has_wip=has_wip))\n\n    if customer:\n        items.append(f\"\
+          立即通知{customer}品质异常情况\")\n    elif items:\n        items.append(\"通知客户品质异常情况\")\n\n    if not items:\n        isolate\
+          \ = _format_isolate_batch_clause(ctx, occurrence)\n        items = [\n            f\"{isolate}暂停该料号{occurrence}工序生产\"\
+          ,\n            \"对在制品及已产出产品进行100%全检\",\n            _d3_empty_shipment_line(has_wip=False),\n            \"通知客户品质异常情况\"\
+          ,\n        ]\n\n    cap = MAX_D3_ITEMS if has_wip else 6\n    return {\"title\": D3_TITLE, \"items\": _enrich_d3_items(items[:cap],\
+          \ ctx)}\n\n\ndef rebuild_d2_d3_sections(\n    ctx: dict,\n    part_no: str,\n    abnormal_reason: str,\n    *,\n\
+          \    apply_process_resolution: Callable[[dict, str], Any] | None = None,\n    patch_d2_d3_with_process: Callable[...,\
+          \ Any] | None = None,\n) -> dict:\n    \"\"\"工序解析后完整重建 D2/D3。\"\"\"\n    if apply_process_resolution:\n        apply_process_resolution(ctx,\
+          \ abnormal_reason)\n    problem_summary = _build_problem_summary(part_no, abnormal_reason, ctx)\n    ctx[\"d2_problem\"\
+          ] = {\n        \"product\": f\"料号：{part_no}\",\n        \"phenomenon\": problem_summary,\n        \"discovery_process\"\
+          : _ctx_g(ctx, \"occurrence_process\") or \"待确认\",\n        \"affected_qty\": _ctx_g(ctx, \"defect_quantity\") or\
+          \ \"见追溯报告\",\n    }\n    ctx[\"d3_containment\"] = build_d3_containment(ctx, part_no)\n    if patch_d2_d3_with_process:\n\
+          \        patch_d2_d3_with_process(ctx, part_no, abnormal_reason)\n    return ctx\n\n\ndef _parse_json(raw: Any)\
+          \ -> dict:\n    \"\"\"解析 JSON；自动剥掉 Dify HTTP 节点外层（body / status_code / headers）。\"\"\"\n    if raw is None:\n  \
+          \      return {}\n    if isinstance(raw, dict):\n        if \"body\" in raw and isinstance(raw[\"body\"], (str,\
+          \ dict)):\n            return _parse_json(raw[\"body\"])\n        return raw\n    if isinstance(raw, str):\n   \
+          \     text = raw.strip()\n        if not text:\n            return {}\n        try:\n            val = json.loads(text)\n\
+          \            return _parse_json(val) if isinstance(val, dict) else {}\n        except json.JSONDecodeError:\n  \
+          \          return {}\n    return {}\n\n\ndef _g(row: dict | None, *keys: str, default: str = \"\") -> str:\n   \
+          \ if not row:\n        return default\n    for key in keys:\n        if key in row and row[key] is not None:\n \
+          \           s = str(row[key]).strip()\n            if s and s.lower() != \"null\":\n                return s\n \
+          \   return default\n\n\ndef _date_only(text: str) -> str:\n    if not text:\n        return \"\"\n    return text.split(\"\
+          \ \")[0].split(\"T\")[0]\n\n\ndef _format_rate(val: Any) -> str:\n    if val is None or val == \"\":\n        return\
+          \ \"\"\n    try:\n        f = float(val)\n        return f\"{f:.2f}%\"\n    except (TypeError, ValueError):\n  \
+          \      s = str(val).strip()\n        return s if \"%\" in s else f\"{s}%\"\n\n\ndef _format_qty(val: Any) -> str:\n\
+          \    if val is None or val == \"\":\n        return \"\"\n    try:\n        f = float(val)\n        if f == int(f):\n\
+          \            return str(int(f))\n        return str(f)\n    except (TypeError, ValueError):\n        return str(val).strip()\n\
+          \n\ndef _product_stage(val: str) -> str:\n    if not val:\n        return \"\"\n    return PRODUCT_STAGE_MAP.get(val,\
+          \ val)\n\n\ndef _extract_mes_rows(data: dict) -> list[dict]:\n    inner = data.get(\"data\") or data.get(\"Data\"\
+          )\n    if isinstance(inner, dict):\n        rows = inner.get(\"Datas\") or inner.get(\"datas\") or inner.get(\"\
+          Data\")\n        if isinstance(rows, list):\n            return [r for r in rows if isinstance(r, dict)]\n    for\
+          \ key in (\"Datas\", \"datas\", \"rows\", \"Rows\", \"list\", \"items\"):\n        val = data.get(key)\n       \
+          \ if isinstance(val, list):\n            return [r for r in val if isinstance(r, dict)]\n    return []\n\n\ndef\
+          \ _pick_mes_record(rows: list[dict], part_no: str) -> dict | None:\n    if not rows:\n        return None\n    key\
+          \ = (part_no or \"\").strip().upper()\n    if key:\n        for row in rows:\n            item = _g(row, \"CITEM_NO\"\
+          , \"citem_no\").upper()\n            if item == key:\n                return row\n    return rows[0]\n\n\ndef _is_fastapi_bundle(data:\
+          \ dict) -> bool:\n    return any(k in data for k in (\"primary_complaint\", \"defect_stats\", \"historical_complaints\"\
+          , \"d1_team\"))\n\n\ndef _is_mes_get_page_data(data: dict) -> bool:\n    rows = _extract_mes_rows(data)\n    return\
           \ bool(rows) and any(\"CITEM_NO\" in r or \"citem_no\" in r for r in rows)\n\n\ndef _mes_row_to_case(row: dict)\
           \ -> dict:\n    return {\n        \"c8d_number\": _g(row, \"CEXCEP_CODE\"),\n        \"problem_desc\": _g(row, \"\
           CEXCEP_DESC\"),\n        \"occurrence_process\": _g(row, \"CDUTY_PROCESS_NAME\", \"CEXCEP_PROCESS_NAME\"),\n   \
@@ -630,33 +784,35 @@ workflow:
           \ \"occurrence_lot\"),\n        \"handling_method\": _g(primary, \"handling_method\"),\n        \"responsible_unit\"\
           : _g(primary, \"responsible_unit\"),\n        \"historical_cases\": [h for h in historical if isinstance(h, dict)],\n\
           \        \"data_sources\": sources,\n        \"shipment_quantity\": _shipment_from_bundle(bundle),\n        \"wip_status\"\
-          : _wip_from_bundle(bundle),\n    }\n\n    item_info = _slim_item_info(bundle.get(\"item_info\"))\n    if item_info:\n\
-          \        extra = {k: v for k, v in item_info.items() if k != \"item_no\" and v}\n        if extra or _g(item_info,\
-          \ \"item_no\") != part_no:\n            ctx[\"item_info\"] = item_info\n\n    d1_team = bundle.get(\"d1_team\")\n\
-          \    if isinstance(d1_team, dict):\n        ctx[\"d1_team\"] = d1_team\n\n    similar = bundle.get(\"similar_cases\"\
-          )\n    if isinstance(similar, list) and similar:\n        ctx[\"similar_cases\"] = [s for s in similar if isinstance(s,\
-          \ dict)]\n\n    return ctx\n\n\ndef _format_d1_content(team: dict) -> str:\n    intro = _g(team, \"intro\", default=D1_INTRO)\n\
-          \    leader = team.get(\"leader\") if isinstance(team.get(\"leader\"), dict) else {}\n    members = team.get(\"\
-          members\") if isinstance(team.get(\"members\"), list) else []\n\n    lines = [intro or D1_INTRO]\n    leader_name\
-          \ = _g(leader, \"name\")\n    leader_title = _g(leader, \"title\", default=\"品质经理\")\n    if leader_name and leader_name\
-          \ not in (\"待确认\",):\n        lines.append(f\"组长：{leader_name} {leader_title}\")\n    elif leader_name == \"（待指派）\"\
-          :\n        lines.append(f\"组长：（待指派） {leader_title}\")\n\n    for item in members:\n        if not isinstance(item,\
-          \ dict):\n            continue\n        name = _g(item, \"name\")\n        if not name or name == \"待确认\" or _looks_like_user_code(name):\n\
-          \            continue\n        role = _g(item, \"role\")\n        if not role:\n            process = _g(item, \"\
-          process\")\n            role = f\"{process}工艺工程师\" if process else \"各工序工程师\"\n        if name == \"待现场确认\":\n \
-          \           lines.append(f\"组员：{role}（待指派）\")\n        else:\n            lines.append(f\"组员：{name} {role}\")\n\n\
-          \    return \"\\n\".join(lines)\n\n\ndef _looks_like_user_code(name: str) -> bool:\n    text = (name or \"\").strip()\n\
-          \    if not text:\n        return False\n    return text.isdigit() or (len(text) >= 4 and text.isalnum() and any(ch.isdigit()\
-          \ for ch in text) and sum(ch.isdigit() for ch in text) >= len(text) * 0.6)\n\n\ndef _normalize_d1_team(raw: dict)\
-          \ -> dict:\n    leader = raw.get(\"leader\") if isinstance(raw.get(\"leader\"), dict) else {}\n    members_raw =\
-          \ raw.get(\"members\") if isinstance(raw.get(\"members\"), list) else []\n    members: list[dict] = []\n    for\
-          \ item in members_raw:\n        if not isinstance(item, dict):\n            continue\n        process = _g(item,\
-          \ \"process\")\n        role = _g(item, \"role\") or (f\"{process}工艺工程师\" if process else \"各工序工程师\")\n        members.append({\"\
-          name\": _g(item, \"name\", default=\"待确认\"), \"process\": process, \"role\": role})\n\n    members = [m for m in\
-          \ members if not _looks_like_user_code(m.get(\"name\", \"\"))]\n\n    team = {\n        \"leader\": {\n        \
-          \    \"name\": _g(leader, \"name\", default=\"待确认\"),\n            \"title\": _g(leader, \"title\", default=\"品质经理\"\
-          ),\n        },\n        \"members\": members,\n        \"intro\": _g(raw, \"intro\", default=D1_INTRO),\n      \
-          \  \"content\": \"\",\n    }\n    team[\"content\"] = _format_d1_content(team)\n    return team\n\n\ndef _collect_d1_focus_from_ctx(ctx:\
+          : _wip_from_bundle(bundle),\n    }\n\n    batch_trace = bundle.get(\"batch_trace\")\n    if isinstance(batch_trace,\
+          \ dict) and batch_trace.get(\"has_data\"):\n        ctx[\"batch_trace\"] = batch_trace\n\n    item_info = _slim_item_info(bundle.get(\"\
+          item_info\"))\n    if item_info:\n        extra = {k: v for k, v in item_info.items() if k != \"item_no\" and v}\n\
+          \        if extra or _g(item_info, \"item_no\") != part_no:\n            ctx[\"item_info\"] = item_info\n\n    d1_team\
+          \ = bundle.get(\"d1_team\")\n    if isinstance(d1_team, dict):\n        ctx[\"d1_team\"] = d1_team\n\n    similar\
+          \ = bundle.get(\"similar_cases\")\n    if isinstance(similar, list) and similar:\n        ctx[\"similar_cases\"\
+          ] = [s for s in similar if isinstance(s, dict)]\n\n    return ctx\n\n\ndef _format_d1_content(team: dict) -> str:\n\
+          \    intro = _g(team, \"intro\", default=D1_INTRO)\n    leader = team.get(\"leader\") if isinstance(team.get(\"\
+          leader\"), dict) else {}\n    members = team.get(\"members\") if isinstance(team.get(\"members\"), list) else []\n\
+          \n    lines = [intro or D1_INTRO]\n    leader_name = _g(leader, \"name\")\n    leader_title = _g(leader, \"title\"\
+          , default=\"品质经理\")\n    if leader_name and leader_name not in (\"待确认\",):\n        lines.append(f\"组长：{leader_name}\
+          \ {leader_title}\")\n    elif leader_name == \"（待指派）\":\n        lines.append(f\"组长：（待指派） {leader_title}\")\n\n\
+          \    for item in members:\n        if not isinstance(item, dict):\n            continue\n        name = _g(item,\
+          \ \"name\")\n        if not name or name == \"待确认\" or _looks_like_user_code(name):\n            continue\n    \
+          \    role = _g(item, \"role\")\n        if not role:\n            process = _g(item, \"process\")\n            role\
+          \ = f\"{process}工艺工程师\" if process else \"各工序工程师\"\n        if name == \"待现场确认\":\n            lines.append(f\"\
+          组员：{role}（待指派）\")\n        else:\n            lines.append(f\"组员：{name} {role}\")\n\n    return \"\\n\".join(lines)\n\
+          \n\ndef _looks_like_user_code(name: str) -> bool:\n    text = (name or \"\").strip()\n    if not text:\n       \
+          \ return False\n    return text.isdigit() or (len(text) >= 4 and text.isalnum() and any(ch.isdigit() for ch in text)\
+          \ and sum(ch.isdigit() for ch in text) >= len(text) * 0.6)\n\n\ndef _normalize_d1_team(raw: dict) -> dict:\n   \
+          \ leader = raw.get(\"leader\") if isinstance(raw.get(\"leader\"), dict) else {}\n    members_raw = raw.get(\"members\"\
+          ) if isinstance(raw.get(\"members\"), list) else []\n    members: list[dict] = []\n    for item in members_raw:\n\
+          \        if not isinstance(item, dict):\n            continue\n        process = _g(item, \"process\")\n       \
+          \ role = _g(item, \"role\") or (f\"{process}工艺工程师\" if process else \"各工序工程师\")\n        members.append({\"name\"\
+          : _g(item, \"name\", default=\"待确认\"), \"process\": process, \"role\": role})\n\n    members = [m for m in members\
+          \ if not _looks_like_user_code(m.get(\"name\", \"\"))]\n\n    team = {\n        \"leader\": {\n            \"name\"\
+          : _g(leader, \"name\", default=\"待确认\"),\n            \"title\": _g(leader, \"title\", default=\"品质经理\"),\n    \
+          \    },\n        \"members\": members,\n        \"intro\": _g(raw, \"intro\", default=D1_INTRO),\n        \"content\"\
+          : \"\",\n    }\n    team[\"content\"] = _format_d1_content(team)\n    return team\n\n\ndef _collect_d1_focus_from_ctx(ctx:\
           \ dict) -> list[str]:\n    ordered: list[str] = []\n    seen: set[str] = set()\n\n    def add(value: Any) -> None:\n\
           \        text = _g(value) if not isinstance(value, str) else value.strip()\n        label = _normalize_process_label(text)\n\
           \        if label and label not in seen:\n            seen.add(label)\n            ordered.append(text)\n\n    for\
@@ -815,80 +971,209 @@ workflow:
       width: 242
     - data:
         code: "\nfrom __future__ import annotations\n\nimport json\nimport re\nfrom pathlib import Path\nfrom typing import\
-          \ Any\n\n\n# 由 scripts/build_dify_workflow_yaml.py 生成 DSL 时注入（Dify 沙箱无 rules 文件时使用）\n_PROCESS_PLACEHOLDERS = frozenset({\"\
-          \", \"待确认\", \"相关\", \"未知\", \"N/A\", \"无\"})\n\n_KEYWORD_PROCESS_RULES: list[tuple[tuple[str, ...], str]] = [\n\
-          \    ((\"MI做错\", \"MI错误\", \"阻焊颜色做错\", \"工程资料错误\", \"MI阻焊\", \"工程部做错\"), \"工程部\"),\n    ((\"混货\", \"混板\", \"贴错标签\"\
-          , \"标签错误\", \"少板\", \"缺板\"), \"包装\"),\n    ((\"菲林擦花\", \"菲林擦伤\", \"菲林印\", \"菲林划伤\", \"定位菲林\"), \"外层线路\"),\n    ((\"\
-          PAD\", \"偏位\", \"BGA\", \"图形偏移\", \"对位\", \"Mark\"), \"阻焊\"),\n    ((\"过孔掉油\", \"掉油\", \"露铜\", \"VIA\", \"阻焊假性\"\
-          , \"板面露铜\"), \"阻焊\"),\n    ((\"钉床\", \"压伤\"), \"阻焊\"),\n    ((\"显影不净\", \"显影不足\", \"显影残留\", \"阻焊显影\"), \"阻焊\"),\n\
-          \    ((\"批量曝光\", \"曝光不良\", \"曝光曝反\", \"贴反\", \"干膜贴反\"), \"阻焊\"),\n    ((\"板厚\", \"厚度不合格\", \"厚度超差\", \"PP混\", \"\
-          PP用错\", \"铜箔用错\"), \"压合\"),\n    ((\"开路\", \"线路开路\", \"蚀刻开路\", \"蚀刻不净\", \"残铜\"), \"蚀刻\"),\n    ((\"短路\", \"图电短路\"\
-          , \"线路短路\"), \"图电\"),\n    ((\"毛刺\", \"孔毛刺\", \"孔披锋\", \"披锋\"), \"钻孔\"),\n    ((\"漏钻\", \"掉刀\", \"断刀\", \"钻孔不良\"\
-          ), \"钻孔\"),\n    ((\"孔偏\", \"孔位偏\", \"钻孔偏位\"), \"钻孔\"),\n    ((\"铜渣\", \"孔内铜渣\"), \"钻孔\"),\n    ((\"树脂塞孔\", \"塞孔空洞\"\
-          , \"漏树脂\"), \"树脂塞孔\"),\n    ((\"分层\", \"板分层\", \"沉铜分层\"), \"沉铜\"),\n    ((\"字符模糊\", \"白油缺失\", \"字符缺失\", \"周期错误\"\
-          ), \"字符\"),\n    ((\"多锣\", \"漏锣\", \"槽孔\", \"锣型曝边\", \"外形\"), \"成型\"),\n    ((\"立碑\", \"SMT\"), \"阻焊\"),\n    ((\"\
-          盐雾\", \"金手指\"), \"电镀\"),\n    ((\"OSP\",), \"OSP\"),\n]\n\n\ndef _rp_g(val: Any, default: str = \"\") -> str:\n\
-          \    if val is None:\n        return default\n    if isinstance(val, (int, float)):\n        return str(val)\n \
-          \   return str(val).strip() if val else default\n\n\ndef is_valid_process(proc: str) -> bool:\n    text = _rp_g(proc)\n\
-          \    return bool(text) and text not in _PROCESS_PLACEHOLDERS\n\n\ndef normalize_process_label(text: str) -> str:\n\
-          \    return _rp_g(text).replace(\"工序\", \"\")\n\n\ndef abnormal_tokens(abnormal: str) -> list[str]:\n    reason\
-          \ = (abnormal or \"\").strip()\n    tokens: list[str] = []\n    seen: set[str] = set()\n    if reason:\n       \
-          \ low = reason.lower()\n        if low not in seen:\n            seen.add(low)\n            tokens.append(low)\n\
-          \    for part in re.split(r\"[/、，,\\s]+\", reason):\n        p = part.strip().lower()\n        if len(p) >= 2 and\
-          \ p not in seen:\n            seen.add(p)\n            tokens.append(p)\n    return tokens\n\n\ndef score_text_match(text:\
-          \ str, abnormal: str) -> int:\n    if not text or not abnormal:\n        return 0\n    desc = text.lower()\n   \
-          \ reason_lower = abnormal.lower()\n    score = 0\n    if reason_lower and reason_lower in desc:\n        score +=\
-          \ 12\n    for token in abnormal_tokens(abnormal):\n        if len(token) >= 2 and token in desc:\n            score\
-          \ += 3\n    return score\n\n\ndef extract_process_from_text(text: str) -> str:\n    if not text:\n        return\
-          \ \"\"\n    matches = re.findall(r\"在([^，,。；;\\s]{2,20}?)工序\", text)\n    for proc in reversed(matches):\n     \
-          \   proc = _rp_g(proc)\n        if is_valid_process(proc) and \"料号\" not in proc:\n            return proc\n   \
-          \ m = re.search(r\"([^，,。；;\\s]{2,16}?)工序(?:发生|出现|检验发现|生产)\", text)\n    if m:\n        proc = _rp_g(m.group(1))\n\
-          \        if is_valid_process(proc) and \"料号\" not in proc:\n            return proc\n    return \"\"\n\n\ndef infer_from_keywords(combined_text:\
-          \ str) -> str:\n    text = combined_text or \"\"\n    for keywords, label in _KEYWORD_PROCESS_RULES:\n        if\
-          \ any(k in text for k in keywords):\n            return label\n    return \"\"\n\n\ndef _load_defect_rules() ->\
-          \ list[dict[str, Any]]:\n    try:\n        from pathlib import Path\n\n        yaml_path = Path(__file__).resolve().parent.parent\
-          \ / \"rules\" / \"d4_defect_rules.yaml\"\n    except Exception:\n        return []\n    if not yaml_path.is_file():\n\
-          \        return []\n    try:\n        import yaml\n\n        data = yaml.safe_load(yaml_path.read_text(encoding=\"\
-          utf-8\"))\n        rules = data.get(\"rules\") if isinstance(data, dict) else None\n        return rules if isinstance(rules,\
-          \ list) else []\n    except Exception:\n        return []\n\n\ndef infer_from_defect_rules(combined_text: str, mes_hint:\
-          \ str = \"\") -> str:\n    text = (combined_text or \"\").upper()\n    hint = normalize_process_label(mes_hint)\n\
-          \    best_proc = \"\"\n    best_score = 0\n    for rule in _load_defect_rules():\n        if not isinstance(rule,\
-          \ dict):\n            continue\n        hit = False\n        score = 0\n        for kw in rule.get(\"keywords\"\
-          ) or []:\n            kw_s = str(kw)\n            if kw_s and kw_s.upper() in text:\n                hit = True\n\
-          \                score += 10\n                break\n        if not hit:\n            continue\n        processes\
-          \ = [_rp_g(p) for p in (rule.get(\"processes\") or []) if _rp_g(p)]\n        if not processes:\n            continue\n\
-          \        for proc in processes:\n            proc_norm = normalize_process_label(proc)\n            boost = 0\n\
-          \            if hint and (hint in proc_norm or proc_norm in hint):\n                boost = 8\n            elif\
-          \ proc_norm and proc_norm in (combined_text or \"\"):\n                boost = 5\n            total = score + boost\n\
-          \            if total > best_score:\n                best_score = total\n                best_proc = proc\n    return\
-          \ best_proc\n\n\ndef _mes_primary_process(ctx: dict) -> tuple[str, str]:\n    for key in (\"excep_process\", \"\
-          duty_process\", \"occurrence_process\"):\n        val = _rp_g(ctx.get(key))\n        if is_valid_process(val):\n\
-          \            return val, f\"mes:{key}\"\n    return \"\", \"\"\n\n\ndef _historical_process(ctx: dict, abnormal:\
-          \ str) -> tuple[str, str]:\n    hist = ctx.get(\"historical_cases\")\n    if not isinstance(hist, list):\n     \
-          \   return \"\", \"\"\n    best_proc = \"\"\n    best_score = 0\n    for case in hist:\n        if not isinstance(case,\
-          \ dict):\n            continue\n        desc = _rp_g(case.get(\"problem_desc\"))\n        score = score_text_match(desc,\
-          \ abnormal)\n        proc = _rp_g(case.get(\"occurrence_process\")) or _rp_g(case.get(\"duty_process\"))\n     \
-          \   if not is_valid_process(proc):\n            continue\n        proc_in_abnormal = normalize_process_label(proc)\
-          \ in (abnormal or \"\")\n        if proc_in_abnormal:\n            score += 6\n        if score > best_score:\n\
-          \            best_score = score\n            best_proc = proc\n    if best_proc and best_score >= 3:\n        return\
-          \ best_proc, \"historical_complaint\"\n    return \"\", \"\"\n\n\ndef _d1_focus_process(ctx: dict, abnormal: str)\
-          \ -> tuple[str, str]:\n    d1 = ctx.get(\"d1_team\")\n    if not isinstance(d1, dict):\n        return \"\", \"\"\
-          \n    members = d1.get(\"members\")\n    if not isinstance(members, list):\n        return \"\", \"\"\n    for item\
-          \ in members:\n        if not isinstance(item, dict):\n            continue\n        proc = _rp_g(item.get(\"process\"\
-          ))\n        role = _rp_g(item.get(\"role\"))\n        if not is_valid_process(proc):\n            continue\n   \
-          \     if \"责任人\" in role:\n            return proc, \"d1_team\"\n        proc_norm = normalize_process_label(proc)\n\
-          \        if proc_norm in (abnormal or \"\"):\n            return proc, \"d1_team\"\n    return \"\", \"\"\n\n\n\
-          def resolve_process_fields(ctx: dict[str, Any], abnormal_reason: str = \"\") -> dict[str, Any]:\n    \"\"\"返回应写入\
-          \ mes_context 的工序字段及来源说明。\"\"\"\n    abnormal = _rp_g(abnormal_reason) or _rp_g(ctx.get(\"abnormal_reason\"))\n\
-          \    problem_desc = _rp_g(ctx.get(\"problem_desc\"))\n    defect_type = _rp_g(ctx.get(\"defect_type\"))\n    combined\
-          \ = \" \".join(p for p in (abnormal, problem_desc, defect_type) if p)\n\n    proc, source = _mes_primary_process(ctx)\n\
-          \    if not proc:\n        proc, source = _historical_process(ctx, abnormal)\n    if not proc:\n        proc = extract_process_from_text(problem_desc)\
-          \ or extract_process_from_text(abnormal)\n        if proc:\n            source = \"text_extract\"\n    if not proc:\n\
-          \        proc = infer_from_keywords(combined)\n        if proc:\n            source = \"keyword\"\n    if not proc:\n\
-          \        mes_hint = _rp_g(ctx.get(\"excep_process\")) or _rp_g(ctx.get(\"duty_process\"))\n        proc = infer_from_defect_rules(combined,\
-          \ mes_hint)\n        if proc:\n            source = \"defect_rule\"\n    if not proc:\n        proc, source = _d1_focus_process(ctx,\
-          \ abnormal)\n\n    outflow = _rp_g(ctx.get(\"outflow_process\"))\n    if not is_valid_process(outflow):\n      \
-          \  outflow = \"\"\n\n    if not proc:\n        return {\n            \"occurrence_process\": _rp_g(ctx.get(\"occurrence_process\"\
+          \ Any\n\n# 由 scripts/build_dify_workflow_yaml.py 生成 DSL 时注入（Dify 沙箱无 rules 文件时使用）\ndef _bt_g(row: dict | None, *keys:\
+          \ str, default: str = \"\") -> str:\n    if not row:\n        return default\n    for key in keys:\n        for\
+          \ variant in (key, key.lower(), key.upper()):\n            if variant in row and row[variant] is not None:\n   \
+          \             s = str(row[variant]).strip()\n                if s and s.lower() != \"null\":\n                 \
+          \   return s\n    return default\n\n\ndef _normalize_process_label(text: str) -> str:\n    return (text or \"\"\
+          ).strip().replace(\"工序\", \"\")\n\n\ndef process_name_matches(focus: str, process_name: str) -> bool:\n    f = _normalize_process_label(focus)\n\
+          \    p = _normalize_process_label(process_name)\n    if not f or not p:\n        return False\n    return f in p\
+          \ or p in f\n\n\ndef _lot_match(row: dict, occurrence_lot: str) -> bool:\n    lot = _bt_g(row, \"mo_lot\")\n   \
+          \ return bool(lot) and lot == occurrence_lot\n\n\ndef _process_match(row: dict, occurrence_process: str) -> bool:\n\
+          \    proc = _bt_g(row, \"process_name\")\n    return bool(proc) and process_name_matches(occurrence_process, proc)\n\
+          \n\ndef build_batch_trace(\n    *,\n    occurrence_lot: str,\n    occurrence_process: str,\n    ws_log_rows: list[dict],\n\
+          \    ws_param_rows: list[dict],\n    inspect_rows: list[dict],\n    package_rows: list[dict],\n) -> dict[str, Any]:\n\
+          \    lot = (occurrence_lot or \"\").strip()\n    proc = (occurrence_process or \"\").strip()\n    empty: dict[str,\
+          \ Any] = {\n        \"occurrence_lot\": lot,\n        \"occurrence_process\": proc,\n        \"ws_log_at_occurrence\"\
+          : [],\n        \"ws_params_at_occurrence\": [],\n        \"ipqc_at_occurrence\": [],\n        \"packages_for_lot\"\
+          : [],\n        \"has_data\": False,\n    }\n    if not lot:\n        return empty\n\n    ws_logs = [\n        r\
+          \ for r in ws_log_rows\n        if _lot_match(r, lot) and (not proc or _process_match(r, proc))\n    ][:8]\n\n \
+          \   ws_log_ids = {_bt_g(r, \"ws_log_id\") for r in ws_logs if _bt_g(r, \"ws_log_id\")}\n    ws_params: list[dict]\
+          \ = []\n    seen_params: set[str] = set()\n    for row in ws_param_rows:\n        if _bt_g(row, \"mo_lot\") != lot:\n\
+          \            continue\n        if proc and not _process_match(row, proc):\n            continue\n        ws_id =\
+          \ _bt_g(row, \"ws_log_id\")\n        if ws_log_ids and ws_id and ws_id not in ws_log_ids:\n            continue\n\
+          \        name = _bt_g(row, \"param_name\")\n        if not name or name in (\"备注\",) or name in seen_params:\n \
+          \           continue\n        seen_params.add(name)\n        ws_params.append({\n            \"param_name\": name,\n\
+          \            \"param_value\": _bt_g(row, \"param_value\"),\n            \"standard_value\": _bt_g(row, \"standard_value\"\
+          ),\n            \"result\": _bt_g(row, \"result\"),\n            \"process_name\": _bt_g(row, \"process_name\"),\n\
+          \        })\n        if len(ws_params) >= 12:\n            break\n\n    ipqc = [\n        r for r in inspect_rows\n\
+          \        if _lot_match(r, lot) and (not proc or _process_match(r, proc))\n    ][:6]\n\n    packages = [r for r in\
+          \ package_rows if _lot_match(r, lot)][:10]\n\n    has_data = bool(ws_logs or ws_params or ipqc or packages)\n  \
+          \  return {\n        \"occurrence_lot\": lot,\n        \"occurrence_process\": proc,\n        \"ws_log_at_occurrence\"\
+          : ws_logs,\n        \"ws_params_at_occurrence\": ws_params,\n        \"ipqc_at_occurrence\": ipqc,\n        \"packages_for_lot\"\
+          : packages,\n        \"has_data\": has_data,\n    }\n\n\ndef summarize_ws_log_line(row: dict) -> str:\n    parts\
+          \ = [\n        _bt_g(row, \"equipment_name\"),\n        _bt_g(row, \"shift\"),\n        f\"操作员{_bt_g(row, 'operator_id')}\"\
+          \ if _bt_g(row, \"operator_id\") else \"\",\n        _bt_g(row, \"start_time\"),\n        f\"{_bt_g(row, 'work_qty')}PNL\"\
+          \ if _bt_g(row, \"work_qty\") else \"\",\n    ]\n    return \"，\".join(p for p in parts if p)\n\n\n_L2_PARAM_PRIORITY\
+          \ = (\n    \"上压力\",\n    \"下压力\",\n    \"压力\",\n    \"PIN\",\n    \"钉床\",\n    \"对位\",\n    \"平整\",\n    \"治具\"\
+          ,\n    \"显影\",\n)\n_L2_PARAM_SKIP = (\"油墨\", \"批号\", \"颜色\", \"备注\")\n\n\ndef _compact_param_value(val: str, max_len:\
+          \ int = 18) -> str:\n    s = (val or \"\").strip()\n    if len(s) <= max_len:\n        return s\n    return s[:\
+          \ max_len - 1] + \"…\"\n\n\ndef _l2_param_score(name: str, abnormal_reason: str = \"\") -> int:\n    score = 0\n\
+          \    for i, kw in enumerate(_L2_PARAM_PRIORITY):\n        if kw in name:\n            score += 200 - i * 10\n  \
+          \  abn = abnormal_reason or \"\"\n    for kw in (\"钉床\", \"压伤\", \"压力\", \"PIN\"):\n        if kw in abn and kw\
+          \ in name:\n            score += 40\n    if any(skip in name for skip in _L2_PARAM_SKIP):\n        score -= 80\n\
+          \    return score\n\n\ndef compact_ws_params_for_l2(\n    params: list[dict],\n    abnormal_reason: str = \"\",\n\
+          \    *,\n    max_items: int = 4,\n    max_chars: int = 68,\n) -> str:\n    \"\"\"L2 证据标注：优先压力/PIN 类参数，控制总长度。\"\"\
+          \"\n    scored: list[tuple[int, str]] = []\n    for p in params:\n        if not isinstance(p, dict):\n        \
+          \    continue\n        name = _bt_g(p, \"param_name\")\n        val = _bt_g(p, \"param_value\")\n        if not\
+          \ name or not val:\n            continue\n        part = f\"{name}={_compact_param_value(val)}\"\n        scored.append((_l2_param_score(name,\
+          \ abnormal_reason), part))\n    if not scored:\n        return \"\"\n    scored.sort(key=lambda x: x[0], reverse=True)\n\
+          \    picked: list[str] = []\n    seen_names: set[str] = set()\n    for score, part in scored:\n        if score\
+          \ < 0:\n            continue\n        name = part.split(\"=\", 1)[0]\n        if name in seen_names:\n         \
+          \   continue\n        seen_names.add(name)\n        picked.append(part)\n        if len(picked) >= max_items:\n\
+          \            break\n    if not picked:\n        picked = [p for _, p in scored[:max_items]]\n    text = \"，\".join(picked)\n\
+          \    if len(text) > max_chars:\n        text = text[: max_chars - 1] + \"…\"\n    return text\n\n\ndef compact_ws_log_for_l2(ws_log_lines:\
+          \ list[str], max_chars: int = 48) -> str:\n    if not ws_log_lines:\n        return \"\"\n    text = ws_log_lines[0]\n\
+          \    if len(text) > max_chars:\n        return text[: max_chars - 1] + \"…\"\n    return text\n\n\ndef compact_equipment_for_l2(ws_logs:\
+          \ list[dict], max_chars: int = 20) -> str:\n    for row in ws_logs:\n        if not isinstance(row, dict):\n   \
+          \         continue\n        eq = _bt_g(row, \"equipment_name\")\n        if eq:\n            return eq[: max_chars\
+          \ - 1] + \"…\" if len(eq) > max_chars else eq\n    return \"\"\n\n\ndef summarize_packages_detail(packages: list[dict])\
+          \ -> dict[str, Any]:\n    rows = [r for r in packages if isinstance(r, dict)]\n    if not rows:\n        return\
+          \ {\"has_packages\": False}\n\n    pkg_qty = 0.0\n    statuses: list[str] = []\n    status_counts: dict[str, int]\
+          \ = {}\n    barcodes: list[str] = []\n    outbound_count = 0\n\n    for row in rows:\n        try:\n           \
+          \ pkg_qty += float(row.get(\"qty\") or 0)\n        except (TypeError, ValueError):\n            pass\n        st\
+          \ = _bt_g(row, \"inventory_status_label\")\n        if st:\n            status_counts[st] = status_counts.get(st,\
+          \ 0) + 1\n            if st not in statuses:\n                statuses.append(st)\n            if st == \"已出库\"\
+          :\n                outbound_count += 1\n        bc = _bt_g(row, \"barcode\")\n        if bc and bc not in barcodes:\n\
+          \            barcodes.append(bc)\n\n    qty_text = str(int(pkg_qty)) if pkg_qty == int(pkg_qty) else str(pkg_qty)\n\
+          \    count = len(rows)\n    status_part = \"、\".join(f\"{k}×{v}\" for k, v in status_counts.items())\n\n    barcode_hint\
+          \ = \"\"\n    if barcodes:\n        barcode_hint = (\n            f\"条码{barcodes[0]}\"\n            if len(barcodes)\
+          \ == 1\n            else f\"条码{barcodes[0]}等{count}箱\"\n        )\n\n    detail_d3 = f\"包装{count}箱约{qty_text}PNL\"\
+          \n    if barcode_hint or status_part:\n        inner = \"，\".join(p for p in (barcode_hint, status_part) if p)\n\
+          \        detail_d3 = f\"{detail_d3}（{inner}）\"\n\n    package_summary = f\"包装登记约{qty_text}PNL\"\n    if statuses:\n\
+          \        package_summary += f\"（{'、'.join(statuses)}）\"\n\n    return {\n        \"has_packages\": True,\n     \
+          \   \"pkg_count\": count,\n        \"pkg_qty\": pkg_qty,\n        \"qty_text\": qty_text,\n        \"outbound_count\"\
+          : outbound_count,\n        \"statuses\": statuses,\n        \"status_summary\": status_part,\n        \"barcode_hint\"\
+          : barcode_hint,\n        \"detail_d3\": detail_d3,\n        \"package_summary\": package_summary,\n    }\n\n\ndef\
+          \ package_shipment_context(ctx: dict[str, Any]) -> dict[str, Any]:\n    batch_trace = ctx.get(\"batch_trace\") if\
+          \ isinstance(ctx.get(\"batch_trace\"), dict) else {}\n    packages = batch_trace.get(\"packages_for_lot\") or []\n\
+          \    info = summarize_packages_detail(packages)\n    if info.get(\"has_packages\"):\n        lot = _bt_g(batch_trace,\
+          \ \"occurrence_lot\")\n        if not lot:\n            lot = str(ctx.get(\"occurrence_lot\") or \"\").strip()\n\
+          \        info[\"occurrence_lot\"] = lot\n    return info\n\n\ndef summarize_batch_trace(trace: dict[str, Any], abnormal_reason:\
+          \ str = \"\") -> dict[str, Any]:\n    if not trace or not trace.get(\"has_data\"):\n        return {\"has_data\"\
+          : False}\n\n    ws_logs = trace.get(\"ws_log_at_occurrence\") or []\n    params = trace.get(\"ws_params_at_occurrence\"\
+          ) or []\n    ipqc = trace.get(\"ipqc_at_occurrence\") or []\n    packages = trace.get(\"packages_for_lot\") or []\n\
+          \n    ws_log_lines = [summarize_ws_log_line(r) for r in ws_logs if isinstance(r, dict)]\n    param_parts = [\n \
+          \       f\"{_bt_g(p, 'param_name')}={_bt_g(p, 'param_value')}\"\n        for p in params\n        if isinstance(p,\
+          \ dict) and _bt_g(p, \"param_name\") and _bt_g(p, \"param_value\")\n    ]\n    param_dicts = [p for p in params\
+          \ if isinstance(p, dict)]\n    params_l2 = compact_ws_params_for_l2(param_dicts, abnormal_reason)\n    ws_log_l2\
+          \ = compact_ws_log_for_l2(ws_log_lines)\n\n    ipqc_lines: list[str] = []\n    for row in ipqc:\n        if not\
+          \ isinstance(row, dict):\n            continue\n        label = _bt_g(row, \"inspect_type_label\") or _bt_g(row,\
+          \ \"inspect_type\")\n        result = _bt_g(row, \"result_label\") or _bt_g(row, \"result_code\")\n        when\
+          \ = _bt_g(row, \"inspect_time\")\n        ipqc_lines.append(f\"{label}{result}（{when}）\" if when else f\"{label}{result}\"\
+          )\n\n    pkg_info = summarize_packages_detail(packages)\n    package_summary = pkg_info.get(\"package_summary\"\
+          ) or \"\"\n    equipment_l2 = compact_equipment_for_l2(ws_logs)\n    ipqc_l3 = mes_ipqc_l3_tag(trace)\n\n    return\
+          \ {\n        \"has_data\": True,\n        \"occurrence_lot\": _bt_g(trace, \"occurrence_lot\"),\n        \"occurrence_process\"\
+          : _bt_g(trace, \"occurrence_process\"),\n        \"ws_log_summary\": \"；\".join(ws_log_lines[:4]),\n        \"ws_log_summary_l2\"\
+          : ws_log_l2,\n        \"equipment_l2\": equipment_l2,\n        \"ws_params_text\": \"，\".join(param_parts[:8]),\n\
+          \        \"ws_params_text_l2\": params_l2,\n        \"ipqc_summary\": \"；\".join(ipqc_lines[:4]),\n        \"ipqc_l3_tag\"\
+          : ipqc_l3,\n        \"package_summary\": package_summary,\n        \"package_detail_d3\": pkg_info.get(\"detail_d3\"\
+          ) or \"\",\n        \"package_outbound_count\": pkg_info.get(\"outbound_count\") or 0,\n    }\n\n\ndef mes_l2_evidence_tag(trace:\
+          \ dict[str, Any] | None, abnormal_reason: str = \"\") -> str:\n    summary = summarize_batch_trace(trace or {},\
+          \ abnormal_reason)\n    if not summary.get(\"has_data\"):\n        return \"\"\n    params = summary.get(\"ws_params_text_l2\"\
+          ) or summary.get(\"ws_params_text\")\n    eq = summary.get(\"equipment_l2\") or \"\"\n    if params:\n        if\
+          \ eq and len(params) + len(eq) + 1 <= 68:\n            return f\"[MES:{params}@{eq}]\"\n        return f\"[MES:{params}]\"\
+          \n    ws = summary.get(\"ws_log_summary_l2\") or summary.get(\"ws_log_summary\")\n    if ws:\n        return f\"\
+          [MES:{ws[:80]}]\"\n    return \"\"\n\n\ndef mes_ipqc_l3_tag(trace: dict[str, Any] | None, abnormal_reason: str =\
+          \ \"\") -> str:\n    if not trace or not trace.get(\"has_data\"):\n        return \"\"\n    ipqc = trace.get(\"\
+          ipqc_at_occurrence\") or []\n    for row in ipqc:\n        if not isinstance(row, dict):\n            continue\n\
+          \        label = _bt_g(row, \"inspect_type_label\") or _bt_g(row, \"inspect_type\") or \"IPQC\"\n        result\
+          \ = _bt_g(row, \"result_label\") or _bt_g(row, \"result_code\")\n        if not result:\n            continue\n\
+          \        short = f\"{label}{result}\"\n        if len(short) > 28:\n            short = short[:27] + \"…\"\n   \
+          \     return f\"[MES:{short}]\"\n    return \"\"\n\n\ndef d6_criteria_from_batch_trace(\n    trace: dict[str, Any]\
+          \ | None,\n    process: str = \"\",\n) -> list[str]:\n    summary = summarize_batch_trace(trace or {})\n    if not\
+          \ summary.get(\"has_data\"):\n        return []\n    items: list[str] = []\n    lot = summary.get(\"occurrence_lot\"\
+          ) or \"异常批次\"\n    proc = process or summary.get(\"occurrence_process\") or \"相关工序\"\n\n    if summary.get(\"ipqc_summary\"\
+          ):\n        ipqc = summary[\"ipqc_summary\"]\n        if \"不合格\" in ipqc:\n            items.append(\n         \
+          \       f\"【验D5-L3】批次{lot}在{proc} IPQC与D5点检/SOP修订后复测合格，\"\n                f\"改善前记录为{ipqc[:36]}\"\n            )\n\
+          \        else:\n            items.append(\n                f\"【验D5-L3】批次{lot}在{proc} IPQC首件/巡检连续合格（{ipqc[:36]}），\"\
+          \n                f\"与D5点检标准一致\"\n            )\n\n    if summary.get(\"package_summary\"):\n        outbound =\
+          \ int(summary.get(\"package_outbound_count\") or 0)\n        pkg = summary.get(\"package_summary\") or \"\"\n  \
+          \      if outbound > 0:\n            items.append(\n                f\"【验D6-出货】核对{pkg}，异常批次已拦截/召回，\"\n         \
+          \       f\"已出库{outbound}箱完成在途拦截与客户通报\"\n            )\n        else:\n            items.append(\n              \
+          \  f\"【验D6-出货】核对{pkg}，确认异常批次未出库或已完成隔离标识，禁止发运\"\n            )\n    return items[:2]\n\n\ndef pending_items_from_batch_trace(\n\
+          \    trace: dict[str, Any] | None,\n    abnormal_reason: str = \"\",\n) -> list[str]:\n    \"\"\"有 MES 批次证据时，用已核对事实替代泛化「待现场确认」。\"\
+          \"\"\n    summary = summarize_batch_trace(trace or {}, abnormal_reason)\n    if not summary.get(\"has_data\"):\n\
+          \        return []\n    items: list[str] = []\n    lot = summary.get(\"occurrence_lot\")\n    proc = summary.get(\"\
+          occurrence_process\")\n    ws_short = summary.get(\"ws_log_summary_l2\")\n    if ws_short:\n        items.append(f\"\
+          已核对MES：批次{lot}在{proc}过站 {ws_short}\")\n    params_short = summary.get(\"ws_params_text_l2\")\n    if params_short:\n\
+          \        items.append(f\"已核对MES：批次{lot}在{proc}报工参数 {params_short}\")\n    if summary.get(\"ipqc_summary\"):\n  \
+          \      items.append(\n            f\"已核对MES：批次{lot}在{proc} IPQC {summary['ipqc_summary']}\"\n        )\n    if summary.get(\"\
+          package_summary\"):\n        items.append(\n            f\"已核对MES：批次{lot} {summary['package_summary']}\"\n     \
+          \   )\n    return items[:4]\n\n_PROCESS_PLACEHOLDERS = frozenset({\"\", \"待确认\", \"相关\", \"未知\", \"N/A\", \"无\"\
+          })\n\n_KEYWORD_PROCESS_RULES: list[tuple[tuple[str, ...], str]] = [\n    ((\"MI做错\", \"MI错误\", \"阻焊颜色做错\", \"工程资料错误\"\
+          , \"MI阻焊\", \"工程部做错\"), \"工程部\"),\n    ((\"混货\", \"混板\", \"贴错标签\", \"标签错误\", \"少板\", \"缺板\"), \"包装\"),\n    ((\"\
+          菲林擦花\", \"菲林擦伤\", \"菲林印\", \"菲林划伤\", \"定位菲林\"), \"外层线路\"),\n    ((\"PAD\", \"偏位\", \"BGA\", \"图形偏移\", \"对位\", \"\
+          Mark\"), \"阻焊\"),\n    ((\"过孔掉油\", \"掉油\", \"露铜\", \"VIA\", \"阻焊假性\", \"板面露铜\"), \"阻焊\"),\n    ((\"钉床\", \"压伤\"\
+          ), \"阻焊\"),\n    ((\"显影不净\", \"显影不足\", \"显影残留\", \"阻焊显影\"), \"阻焊\"),\n    ((\"批量曝光\", \"曝光不良\", \"曝光曝反\", \"贴反\"\
+          , \"干膜贴反\"), \"阻焊\"),\n    ((\"板厚\", \"厚度不合格\", \"厚度超差\", \"PP混\", \"PP用错\", \"铜箔用错\"), \"压合\"),\n    ((\"开路\",\
+          \ \"线路开路\", \"蚀刻开路\", \"蚀刻不净\", \"残铜\"), \"蚀刻\"),\n    ((\"短路\", \"图电短路\", \"线路短路\"), \"图电\"),\n    ((\"毛刺\", \"\
+          孔毛刺\", \"孔披锋\", \"披锋\"), \"钻孔\"),\n    ((\"漏钻\", \"掉刀\", \"断刀\", \"钻孔不良\"), \"钻孔\"),\n    ((\"孔偏\", \"孔位偏\", \"\
+          钻孔偏位\"), \"钻孔\"),\n    ((\"铜渣\", \"孔内铜渣\"), \"钻孔\"),\n    ((\"树脂塞孔\", \"塞孔空洞\", \"漏树脂\"), \"树脂塞孔\"),\n    ((\"分层\"\
+          , \"板分层\", \"沉铜分层\"), \"沉铜\"),\n    ((\"字符模糊\", \"白油缺失\", \"字符缺失\", \"周期错误\"), \"字符\"),\n    ((\"多锣\", \"漏锣\", \"\
+          槽孔\", \"锣型曝边\", \"外形\"), \"成型\"),\n    ((\"立碑\", \"SMT\"), \"阻焊\"),\n    ((\"盐雾\", \"金手指\"), \"电镀\"),\n    ((\"\
+          OSP\",), \"OSP\"),\n]\n\n\ndef _rp_g(val: Any, default: str = \"\") -> str:\n    if val is None:\n        return\
+          \ default\n    if isinstance(val, (int, float)):\n        return str(val)\n    return str(val).strip() if val else\
+          \ default\n\n\ndef is_valid_process(proc: str) -> bool:\n    text = _rp_g(proc)\n    return bool(text) and text\
+          \ not in _PROCESS_PLACEHOLDERS\n\n\ndef normalize_process_label(text: str) -> str:\n    return _rp_g(text).replace(\"\
+          工序\", \"\")\n\n\ndef abnormal_tokens(abnormal: str) -> list[str]:\n    reason = (abnormal or \"\").strip()\n   \
+          \ tokens: list[str] = []\n    seen: set[str] = set()\n    if reason:\n        low = reason.lower()\n        if low\
+          \ not in seen:\n            seen.add(low)\n            tokens.append(low)\n    for part in re.split(r\"[/、，,\\s]+\"\
+          , reason):\n        p = part.strip().lower()\n        if len(p) >= 2 and p not in seen:\n            seen.add(p)\n\
+          \            tokens.append(p)\n    return tokens\n\n\ndef score_text_match(text: str, abnormal: str) -> int:\n \
+          \   if not text or not abnormal:\n        return 0\n    desc = text.lower()\n    reason_lower = abnormal.lower()\n\
+          \    score = 0\n    if reason_lower and reason_lower in desc:\n        score += 12\n    for token in abnormal_tokens(abnormal):\n\
+          \        if len(token) >= 2 and token in desc:\n            score += 3\n    return score\n\n\ndef extract_process_from_text(text:\
+          \ str) -> str:\n    if not text:\n        return \"\"\n    matches = re.findall(r\"在([^，,。；;\\s]{2,20}?)工序\", text)\n\
+          \    for proc in reversed(matches):\n        proc = _rp_g(proc)\n        if is_valid_process(proc) and \"料号\" not\
+          \ in proc:\n            return proc\n    m = re.search(r\"([^，,。；;\\s]{2,16}?)工序(?:发生|出现|检验发现|生产)\", text)\n   \
+          \ if m:\n        proc = _rp_g(m.group(1))\n        if is_valid_process(proc) and \"料号\" not in proc:\n         \
+          \   return proc\n    return \"\"\n\n\ndef infer_from_keywords(combined_text: str) -> str:\n    text = combined_text\
+          \ or \"\"\n    for keywords, label in _KEYWORD_PROCESS_RULES:\n        if any(k in text for k in keywords):\n  \
+          \          return label\n    return \"\"\n\n\ndef _load_defect_rules() -> list[dict[str, Any]]:\n    try:\n    \
+          \    from pathlib import Path\n\n        yaml_path = Path(__file__).resolve().parent.parent / \"rules\" / \"d4_defect_rules.yaml\"\
+          \n    except Exception:\n        return []\n    if not yaml_path.is_file():\n        return []\n    try:\n     \
+          \   import yaml\n\n        data = yaml.safe_load(yaml_path.read_text(encoding=\"utf-8\"))\n        rules = data.get(\"\
+          rules\") if isinstance(data, dict) else None\n        return rules if isinstance(rules, list) else []\n    except\
+          \ Exception:\n        return []\n\n\ndef infer_from_defect_rules(combined_text: str, mes_hint: str = \"\") -> str:\n\
+          \    text = (combined_text or \"\").upper()\n    hint = normalize_process_label(mes_hint)\n    best_proc = \"\"\n\
+          \    best_score = 0\n    for rule in _load_defect_rules():\n        if not isinstance(rule, dict):\n           \
+          \ continue\n        hit = False\n        score = 0\n        for kw in rule.get(\"keywords\") or []:\n          \
+          \  kw_s = str(kw)\n            if kw_s and kw_s.upper() in text:\n                hit = True\n                score\
+          \ += 10\n                break\n        if not hit:\n            continue\n        processes = [_rp_g(p) for p in\
+          \ (rule.get(\"processes\") or []) if _rp_g(p)]\n        if not processes:\n            continue\n        for proc\
+          \ in processes:\n            proc_norm = normalize_process_label(proc)\n            boost = 0\n            if hint\
+          \ and (hint in proc_norm or proc_norm in hint):\n                boost = 8\n            elif proc_norm and proc_norm\
+          \ in (combined_text or \"\"):\n                boost = 5\n            total = score + boost\n            if total\
+          \ > best_score:\n                best_score = total\n                best_proc = proc\n    return best_proc\n\n\n\
+          def _mes_primary_process(ctx: dict) -> tuple[str, str]:\n    for key in (\"excep_process\", \"duty_process\", \"\
+          occurrence_process\"):\n        val = _rp_g(ctx.get(key))\n        if is_valid_process(val):\n            return\
+          \ val, f\"mes:{key}\"\n    return \"\", \"\"\n\n\ndef _historical_process(ctx: dict, abnormal: str) -> tuple[str,\
+          \ str]:\n    hist = ctx.get(\"historical_cases\")\n    if not isinstance(hist, list):\n        return \"\", \"\"\
+          \n    best_proc = \"\"\n    best_score = 0\n    for case in hist:\n        if not isinstance(case, dict):\n    \
+          \        continue\n        desc = _rp_g(case.get(\"problem_desc\"))\n        score = score_text_match(desc, abnormal)\n\
+          \        proc = _rp_g(case.get(\"occurrence_process\")) or _rp_g(case.get(\"duty_process\"))\n        if not is_valid_process(proc):\n\
+          \            continue\n        proc_in_abnormal = normalize_process_label(proc) in (abnormal or \"\")\n        if\
+          \ proc_in_abnormal:\n            score += 6\n        if score > best_score:\n            best_score = score\n  \
+          \          best_proc = proc\n    if best_proc and best_score >= 3:\n        return best_proc, \"historical_complaint\"\
+          \n    return \"\", \"\"\n\n\ndef _d1_focus_process(ctx: dict, abnormal: str) -> tuple[str, str]:\n    d1 = ctx.get(\"\
+          d1_team\")\n    if not isinstance(d1, dict):\n        return \"\", \"\"\n    members = d1.get(\"members\")\n   \
+          \ if not isinstance(members, list):\n        return \"\", \"\"\n    for item in members:\n        if not isinstance(item,\
+          \ dict):\n            continue\n        proc = _rp_g(item.get(\"process\"))\n        role = _rp_g(item.get(\"role\"\
+          ))\n        if not is_valid_process(proc):\n            continue\n        if \"责任人\" in role:\n            return\
+          \ proc, \"d1_team\"\n        proc_norm = normalize_process_label(proc)\n        if proc_norm in (abnormal or \"\"\
+          ):\n            return proc, \"d1_team\"\n    return \"\", \"\"\n\n\ndef resolve_process_fields(ctx: dict[str, Any],\
+          \ abnormal_reason: str = \"\") -> dict[str, Any]:\n    \"\"\"返回应写入 mes_context 的工序字段及来源说明。\"\"\"\n    abnormal =\
+          \ _rp_g(abnormal_reason) or _rp_g(ctx.get(\"abnormal_reason\"))\n    problem_desc = _rp_g(ctx.get(\"problem_desc\"\
+          ))\n    defect_type = _rp_g(ctx.get(\"defect_type\"))\n    combined = \" \".join(p for p in (abnormal, problem_desc,\
+          \ defect_type) if p)\n\n    proc, source = _mes_primary_process(ctx)\n    if not proc:\n        proc, source = _historical_process(ctx,\
+          \ abnormal)\n    if not proc:\n        proc = extract_process_from_text(problem_desc) or extract_process_from_text(abnormal)\n\
+          \        if proc:\n            source = \"text_extract\"\n    if not proc:\n        proc = infer_from_keywords(combined)\n\
+          \        if proc:\n            source = \"keyword\"\n    if not proc:\n        mes_hint = _rp_g(ctx.get(\"excep_process\"\
+          )) or _rp_g(ctx.get(\"duty_process\"))\n        proc = infer_from_defect_rules(combined, mes_hint)\n        if proc:\n\
+          \            source = \"defect_rule\"\n    if not proc:\n        proc, source = _d1_focus_process(ctx, abnormal)\n\
+          \n    outflow = _rp_g(ctx.get(\"outflow_process\"))\n    if not is_valid_process(outflow):\n        outflow = \"\
+          \"\n\n    if not proc:\n        return {\n            \"occurrence_process\": _rp_g(ctx.get(\"occurrence_process\"\
           )) or \"待确认\",\n            \"duty_process\": _rp_g(ctx.get(\"duty_process\")) or \"待确认\",\n            \"excep_process\"\
           : _rp_g(ctx.get(\"excep_process\")) or \"待确认\",\n            \"outflow_process\": outflow,\n            \"process_resolution_source\"\
           : \"unresolved\",\n        }\n\n    return {\n        \"occurrence_process\": proc,\n        \"duty_process\": _rp_g(ctx.get(\"\
@@ -1724,39 +2009,42 @@ workflow:
           \ in ka:\n        return True\n    overlap = (\"参数\", \"点检\", \"记录\", \"工艺\", \"设备\", \"首件\", \"保养\", \"当班\")\n\
           \    hits_a = {k for k in overlap if k in a}\n    hits_b = {k for k in overlap if k in b}\n    return len(hits_a)\
           \ >= 2 and hits_a == hits_b\n\n\ndef _build_pending_verification(ctx: dict, process: str, four_m1e: list[dict])\
-          \ -> list[str]:\n    \"\"\"待核实项：优先具体 four_m1e 核查点，再补工序记录/WIP，避免 L2/L3 同义重复。\"\"\"\n    items: list[str] = []\n\n\
-          \    high_checks = [x.get(\"check\") for x in four_m1e if x.get(\"relevance\") == \"高\" and x.get(\"check\")]\n\
-          \    for check in high_checks[:3]:\n        text = f\"现场确认：{check}\"\n        if not any(_pending_item_similar(text,\
-          \ x) for x in items):\n            items.append(text)\n\n    if process and process != \"待确认\":\n        generic\
-          \ = f\"调取{process}工序当班工艺参数与设备点检记录\"\n        if not any(_pending_item_similar(generic, x) for x in items):\n   \
-          \         items.append(generic)\n\n    wip = ctx.get(\"wip_status\")\n    if isinstance(wip, dict) and wip.get(\"\
-          has_wip\"):\n        lines = wip.get(\"lines\") if isinstance(wip.get(\"lines\"), list) else []\n        procs =\
-          \ [_g(ln.get(\"process\")) for ln in lines if isinstance(ln, dict)]\n        procs = [p for p in procs if p]\n \
-          \       if procs:\n            wip_item = f\"追溯在制品 WIP 工序：{'、'.join(dict.fromkeys(procs))}\"\n            if not\
-          \ any(_pending_item_similar(wip_item, x) for x in items):\n                items.append(wip_item)\n\n    c8d = _g(ctx.get(\"\
-          c8d_number\"))\n    if c8d:\n        mes_item = f\"核对 MES 异常单 {c8d} 关联生产记录\"\n        if not any(_pending_item_similar(mes_item,\
-          \ x) for x in items):\n            items.append(mes_item)\n\n    return items[:6]\n\n\ndef _build_defect_phenomenon(part_no:\
-          \ str, abnormal: str, process: str, ctx: dict) -> str:\n    \"\"\"D4 现象：简短摘要，不整段复制 D2 客诉原文。\"\"\"\n    d2 = ctx.get(\"\
-          d2_problem\") if isinstance(ctx.get(\"d2_problem\"), dict) else {}\n    rate = _g(ctx.get(\"defect_rate\"))\n  \
-          \  qty = _g(d2.get(\"affected_qty\"))\n\n    chunks: list[str] = []\n    if part_no:\n        chunks.append(f\"\
-          料号{part_no}\")\n    if process and process != \"待确认\":\n        chunks.append(f\"在{process}工序\")\n    focus = abnormal\
-          \ or _g(d2.get(\"phenomenon\"))[:80] or \"品质异常\"\n    if abnormal:\n        chunks.append(f\"发生{abnormal}\")\n \
-          \   elif focus != \"品质异常\":\n        chunks.append(f\"发生{focus}\")\n    else:\n        chunks.append(\"发生品质异常\"\
-          )\n    if rate:\n        chunks.append(f\"不良率{rate}\")\n    if qty:\n        chunks.append(f\"影响{qty}PNL\")\n  \
-          \  summary = \"，\".join(chunks)\n    if _is_substantive_summary(summary):\n        return summary\n\n    full =\
-          \ _g(d2.get(\"phenomenon\"))\n    return full[:200] if full else summary\n\n\ndef _is_substantive_summary(text:\
-          \ str) -> bool:\n    return len(text.strip()) >= 8\n\n\ndef _build_analysis_anchors(\n    four_m1e: list[dict],\n\
-          \    abnormal: str,\n    process: str,\n    why_seed: list[dict],\n) -> list[str]:\n    \"\"\"供 LLM / parse 校验：D4\
-          \ 分析须覆盖的关键术语。\"\"\"\n    import re\n\n    anchors: list[str] = []\n    seen: set[str] = set()\n\n    def add(text:\
-          \ str) -> None:\n        t = text.strip()\n        if len(t) >= 2 and t not in seen:\n            seen.add(t)\n\
-          \            anchors.append(t)\n\n    if abnormal:\n        add(abnormal)\n        for part in re.split(r\"[/、，,\\\
-          s]+\", abnormal):\n            if len(part.strip()) >= 2:\n                add(part.strip())\n    if process and\
-          \ process != \"待确认\":\n        add(process)\n    for item in four_m1e or []:\n        if _g(item.get(\"relevance\"\
-          )) != \"高\":\n            continue\n        for part in re.split(r\"[/、，,]\", _g(item.get(\"check\"))):\n      \
-          \      if len(part.strip()) >= 2:\n                add(part.strip())\n    seed_text = \" \".join(\n        _g(s.get(\"\
-          why\")) + _g(s.get(\"answer\")) for s in (why_seed or []) if isinstance(s, dict)\n    )\n    for kw in (\"钉床\",\
-          \ \"压伤\", \"PIN\", \"首件\", \"SOP\", \"点检\", \"对位\", \"压力\"):\n        if kw in seed_text or kw in abnormal:\n  \
-          \          add(kw)\n    return anchors[:12]\n\n\ndef build_d4_brief(mes_context: dict[str, Any], rules_payload:\
+          \ -> list[str]:\n    \"\"\"待核实项：优先 MES 批次证据，再补 four_m1e 核查点，最后泛化 WIP/记录。\"\"\"\n    items: list[str] = []\n\n  \
+          \  batch_trace = ctx.get(\"batch_trace\") if isinstance(ctx.get(\"batch_trace\"), dict) else {}\n    abnormal =\
+          \ _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"problem_desc\"))\n    for fact in pending_items_from_batch_trace(batch_trace,\
+          \ abnormal_reason=abnormal):\n        if fact and not any(_pending_item_similar(fact, x) for x in items):\n    \
+          \        items.append(fact)\n\n    high_checks = [x.get(\"check\") for x in four_m1e if x.get(\"relevance\") ==\
+          \ \"高\" and x.get(\"check\")]\n    for check in high_checks[:3]:\n        text = f\"现场确认：{check}\"\n        if not\
+          \ any(_pending_item_similar(text, x) for x in items):\n            items.append(text)\n\n    if process and process\
+          \ != \"待确认\":\n        generic = f\"调取{process}工序当班工艺参数与设备点检记录\"\n        if not batch_trace.get(\"has_data\") and\
+          \ not any(_pending_item_similar(generic, x) for x in items):\n            items.append(generic)\n\n    wip = ctx.get(\"\
+          wip_status\")\n    if isinstance(wip, dict) and wip.get(\"has_wip\"):\n        lines = wip.get(\"lines\") if isinstance(wip.get(\"\
+          lines\"), list) else []\n        procs = [_g(ln.get(\"process\")) for ln in lines if isinstance(ln, dict)]\n   \
+          \     procs = [p for p in procs if p]\n        if procs:\n            wip_item = f\"追溯在制品 WIP 工序：{'、'.join(dict.fromkeys(procs))}\"\
+          \n            if not any(_pending_item_similar(wip_item, x) for x in items):\n                items.append(wip_item)\n\
+          \n    c8d = _g(ctx.get(\"c8d_number\"))\n    if c8d:\n        mes_item = f\"核对 MES 异常单 {c8d} 关联生产记录\"\n        if\
+          \ not any(_pending_item_similar(mes_item, x) for x in items):\n            items.append(mes_item)\n\n    return\
+          \ items[:6]\n\n\ndef _build_defect_phenomenon(part_no: str, abnormal: str, process: str, ctx: dict) -> str:\n  \
+          \  \"\"\"D4 现象：简短摘要，不整段复制 D2 客诉原文。\"\"\"\n    d2 = ctx.get(\"d2_problem\") if isinstance(ctx.get(\"d2_problem\"\
+          ), dict) else {}\n    rate = _g(ctx.get(\"defect_rate\"))\n    qty = _g(d2.get(\"affected_qty\"))\n\n    chunks:\
+          \ list[str] = []\n    if part_no:\n        chunks.append(f\"料号{part_no}\")\n    if process and process != \"待确认\"\
+          :\n        chunks.append(f\"在{process}工序\")\n    focus = abnormal or _g(d2.get(\"phenomenon\"))[:80] or \"品质异常\"\
+          \n    if abnormal:\n        chunks.append(f\"发生{abnormal}\")\n    elif focus != \"品质异常\":\n        chunks.append(f\"\
+          发生{focus}\")\n    else:\n        chunks.append(\"发生品质异常\")\n    if rate:\n        chunks.append(f\"不良率{rate}\")\n\
+          \    if qty:\n        chunks.append(f\"影响{qty}PNL\")\n    summary = \"，\".join(chunks)\n    if _is_substantive_summary(summary):\n\
+          \        return summary\n\n    full = _g(d2.get(\"phenomenon\"))\n    return full[:200] if full else summary\n\n\
+          \ndef _is_substantive_summary(text: str) -> bool:\n    return len(text.strip()) >= 8\n\n\ndef _build_analysis_anchors(\n\
+          \    four_m1e: list[dict],\n    abnormal: str,\n    process: str,\n    why_seed: list[dict],\n) -> list[str]:\n\
+          \    \"\"\"供 LLM / parse 校验：D4 分析须覆盖的关键术语。\"\"\"\n    import re\n\n    anchors: list[str] = []\n    seen: set[str]\
+          \ = set()\n\n    def add(text: str) -> None:\n        t = text.strip()\n        if len(t) >= 2 and t not in seen:\n\
+          \            seen.add(t)\n            anchors.append(t)\n\n    if abnormal:\n        add(abnormal)\n        for\
+          \ part in re.split(r\"[/、，,\\s]+\", abnormal):\n            if len(part.strip()) >= 2:\n                add(part.strip())\n\
+          \    if process and process != \"待确认\":\n        add(process)\n    for item in four_m1e or []:\n        if _g(item.get(\"\
+          relevance\")) != \"高\":\n            continue\n        for part in re.split(r\"[/、，,]\", _g(item.get(\"check\"))):\n\
+          \            if len(part.strip()) >= 2:\n                add(part.strip())\n    seed_text = \" \".join(\n      \
+          \  _g(s.get(\"why\")) + _g(s.get(\"answer\")) for s in (why_seed or []) if isinstance(s, dict)\n    )\n    for kw\
+          \ in (\"钉床\", \"压伤\", \"PIN\", \"首件\", \"SOP\", \"点检\", \"对位\", \"压力\"):\n        if kw in seed_text or kw in abnormal:\n\
+          \            add(kw)\n    return anchors[:12]\n\n\ndef build_d4_brief(mes_context: dict[str, Any], rules_payload:\
           \ Any = None) -> dict[str, Any]:\n    \"\"\"从 mes_context 构建 D4 brief（FastAPI / 单测可调用）。\"\"\"\n    ctx = dict(mes_context\
           \ or {})\n    apply_process_resolution(\n        ctx,\n        _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"\
           problem_desc\")),\n    )\n\n    part_no = _g(ctx.get(\"part_no\"))\n    abnormal = _g(ctx.get(\"abnormal_reason\"\
@@ -1775,114 +2063,129 @@ workflow:
           \    case_reference_hint = _build_case_reference_hint(similar_cases, abnormal)\n    historical_hint = case_reference_hint\
           \ or _build_historical_hint(ctx, abnormal)\n    pending = _build_pending_verification(ctx, process, four_m1e)\n\
           \    matched_rule = _build_matched_rule_pack(primary_rule or (rules[0] if rules else None), process, abnormal)\n\
-          \n    sources = list(ctx.get(\"data_sources\") or [])\n    if isinstance(sources, list):\n        sources = [str(s)\
-          \ for s in sources if s]\n    sources.append(f\"build_d4_context.rules:{rules_version}\")\n    if similar_cases:\n\
-          \        sources.append(\"case_library:structured\")\n\n    phenomenon = _build_defect_phenomenon(part_no, abnormal,\
-          \ process, ctx)\n    return {\n        \"defect_phenomenon\": phenomenon,\n        \"process_chain\": chain,\n \
-          \       \"defect_type\": defect_type or \"待确认\",\n        \"product_stage\": _g(ctx.get(\"product_stage\")) or \"\
-          待确认\",\n        \"historical_hint\": historical_hint,\n        \"similar_cases\": similar_cases,\n        \"case_reference_hint\"\
-          : case_reference_hint,\n        \"four_m1e\": four_m1e,\n        \"why_chain_seed\": why_seed,\n        \"analysis_anchors\"\
-          : _build_analysis_anchors(four_m1e, abnormal, process, why_seed),\n        \"pending_verification\": pending,\n\
-          \        \"matched_rule_ids\": rule_ids,\n        \"matched_rule\": matched_rule,\n        \"rules_version\": rules_version,\n\
-          \        \"data_sources\": sources,\n    }\n\n\ndef _default_why_questions(process: str, abnormal: str) -> list[str]:\n\
-          \    proc = process or \"相关\"\n    abn = abnormal or \"该不良\"\n    return [\n        f\"为什么在{proc}工序出现{abn}？\",\n\
-          \        \"为什么过程参数/点检未能当班拦截？\",\n        \"为什么相关 SOP/Control Plan 未能预防？\",\n        \"为什么体系管控未能识别并消除风险？\",\n   \
-          \ ]\n\n\ndef _pending_tag_detail(item: str) -> str:\n    t = _g(item)\n    for prefix in (\"现场确认：\", \"现场确认:\",\
-          \ \"待现场确认：\", \"待现场确认:\"):\n        if t.startswith(prefix):\n            t = t[len(prefix) :]\n    return t[:40]\
-          \ or \"关键工艺参数/点检记录\"\n\n\ndef build_report_skeleton(mes_context: dict[str, Any], brief: dict[str, Any]) -> dict[str,\
-          \ Any]:\n    \"\"\"由规则库 + MES 生成完整 8D 骨架（模板层）；LLM 仅润色，parse 以骨架为基准合并。\"\"\"\n    ctx = mes_context or {}\n    brief\
-          \ = brief or {}\n    process = _g((brief.get(\"process_chain\") or {}).get(\"occurrence\")) or _primary_process(ctx)\n\
-          \    abnormal = _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"problem_desc\"))\n    part_no = _g(ctx.get(\"part_no\"\
-          ))\n    rate = _g(ctx.get(\"defect_rate\"))\n    matched = brief.get(\"matched_rule\") if isinstance(brief.get(\"\
-          matched_rule\"), dict) else {}\n    semantics = matched.get(\"layer_semantics\") if isinstance(matched.get(\"layer_semantics\"\
-          ), dict) else {}\n    l_m1e = [\n        x\n        for x in (matched.get(\"l_m1e\") or [\"机\", \"机\", \"法\", \"\
-          法\"])\n        if x in (\"人\", \"机\", \"料\", \"法\", \"环\")\n    ]\n    pending = brief.get(\"pending_verification\"\
-          ) if isinstance(brief.get(\"pending_verification\"), list) else []\n    why_seed = brief.get(\"why_chain_seed\"\
-          ) if isinstance(brief.get(\"why_chain_seed\"), list) else []\n    d5_hints = matched.get(\"d5_hints\") if isinstance(matched.get(\"\
-          d5_hints\"), dict) else {}\n    d6_hints = matched.get(\"d6_hints\") if isinstance(matched.get(\"d6_hints\"), dict)\
-          \ else {}\n    mes_label = (abnormal or \"品质异常\")[:16]\n    rule_label = f\"{mes_label[:8]}+{process or '相关'}\"\n\
-          \    default_whys = _default_why_questions(process, abnormal)\n\n    why_chain: list[dict[str, str]] = []\n    for\
-          \ i in range(4):\n        lk = f\"l{i + 1}\"\n        body = _g(semantics.get(lk))\n        if not body and i <\
-          \ len(why_seed) and isinstance(why_seed[i], dict):\n            body = _g(why_seed[i].get(\"answer\"))\n       \
-          \ if not body:\n            body = f\"待结合{process or '该'}工序与 MES 数据进一步分析根因机理\"\n        dim = l_m1e[i] if i < len(l_m1e)\
+          \    mes_batch_evidence = summarize_batch_trace(\n        ctx.get(\"batch_trace\") if isinstance(ctx.get(\"batch_trace\"\
+          ), dict) else {},\n        abnormal,\n    )\n\n    sources = list(ctx.get(\"data_sources\") or [])\n    if isinstance(sources,\
+          \ list):\n        sources = [str(s) for s in sources if s]\n    sources.append(f\"build_d4_context.rules:{rules_version}\"\
+          )\n    if similar_cases:\n        sources.append(\"case_library:structured\")\n\n    phenomenon = _build_defect_phenomenon(part_no,\
+          \ abnormal, process, ctx)\n    return {\n        \"defect_phenomenon\": phenomenon,\n        \"process_chain\":\
+          \ chain,\n        \"defect_type\": defect_type or \"待确认\",\n        \"product_stage\": _g(ctx.get(\"product_stage\"\
+          )) or \"待确认\",\n        \"historical_hint\": historical_hint,\n        \"similar_cases\": similar_cases,\n     \
+          \   \"case_reference_hint\": case_reference_hint,\n        \"four_m1e\": four_m1e,\n        \"why_chain_seed\":\
+          \ why_seed,\n        \"analysis_anchors\": _build_analysis_anchors(four_m1e, abnormal, process, why_seed),\n   \
+          \     \"pending_verification\": pending,\n        \"mes_batch_evidence\": mes_batch_evidence,\n        \"matched_rule_ids\"\
+          : rule_ids,\n        \"matched_rule\": matched_rule,\n        \"rules_version\": rules_version,\n        \"data_sources\"\
+          : sources,\n    }\n\n\ndef _default_why_questions(process: str, abnormal: str) -> list[str]:\n    proc = process\
+          \ or \"相关\"\n    abn = abnormal or \"该不良\"\n    return [\n        f\"为什么在{proc}工序出现{abn}？\",\n        \"为什么过程参数/点检未能当班拦截？\"\
+          ,\n        \"为什么相关 SOP/Control Plan 未能预防？\",\n        \"为什么体系管控未能识别并消除风险？\",\n    ]\n\n\ndef _pending_tag_detail(item:\
+          \ str) -> str:\n    t = _g(item)\n    for prefix in (\"现场确认：\", \"现场确认:\", \"待现场确认：\", \"待现场确认:\"):\n        if\
+          \ t.startswith(prefix):\n            t = t[len(prefix) :]\n    return t[:40] or \"关键工艺参数/点检记录\"\n\n\ndef build_report_skeleton(mes_context:\
+          \ dict[str, Any], brief: dict[str, Any]) -> dict[str, Any]:\n    \"\"\"由规则库 + MES 生成完整 8D 骨架（模板层）；LLM 仅润色，parse\
+          \ 以骨架为基准合并。\"\"\"\n    ctx = mes_context or {}\n    brief = brief or {}\n    process = _g((brief.get(\"process_chain\"\
+          ) or {}).get(\"occurrence\")) or _primary_process(ctx)\n    abnormal = _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"\
+          problem_desc\"))\n    part_no = _g(ctx.get(\"part_no\"))\n    rate = _g(ctx.get(\"defect_rate\"))\n    matched =\
+          \ brief.get(\"matched_rule\") if isinstance(brief.get(\"matched_rule\"), dict) else {}\n    semantics = matched.get(\"\
+          layer_semantics\") if isinstance(matched.get(\"layer_semantics\"), dict) else {}\n    l_m1e = [\n        x\n   \
+          \     for x in (matched.get(\"l_m1e\") or [\"机\", \"机\", \"法\", \"法\"])\n        if x in (\"人\", \"机\", \"料\", \"\
+          法\", \"环\")\n    ]\n    pending = brief.get(\"pending_verification\") if isinstance(brief.get(\"pending_verification\"\
+          ), list) else []\n    why_seed = brief.get(\"why_chain_seed\") if isinstance(brief.get(\"why_chain_seed\"), list)\
+          \ else []\n    d5_hints = matched.get(\"d5_hints\") if isinstance(matched.get(\"d5_hints\"), dict) else {}\n   \
+          \ d6_hints = matched.get(\"d6_hints\") if isinstance(matched.get(\"d6_hints\"), dict) else {}\n    mes_label = (abnormal\
+          \ or \"品质异常\")[:16]\n    rule_label = f\"{mes_label[:8]}+{process or '相关'}\"\n    default_whys = _default_why_questions(process,\
+          \ abnormal)\n    batch_trace = ctx.get(\"batch_trace\") if isinstance(ctx.get(\"batch_trace\"), dict) else {}\n\
+          \    mes_l2_tag = mes_l2_evidence_tag(batch_trace, abnormal)\n    mes_evidence = brief.get(\"mes_batch_evidence\"\
+          )\n    if not isinstance(mes_evidence, dict) or not mes_evidence.get(\"has_data\"):\n        mes_evidence = summarize_batch_trace(batch_trace,\
+          \ abnormal)\n    ipqc_l3_tag = mes_ipqc_l3_tag(batch_trace, abnormal)\n\n    why_chain: list[dict[str, str]] = []\n\
+          \    for i in range(4):\n        lk = f\"l{i + 1}\"\n        body = _g(semantics.get(lk))\n        if not body and\
+          \ i < len(why_seed) and isinstance(why_seed[i], dict):\n            body = _g(why_seed[i].get(\"answer\"))\n   \
+          \     if not body:\n            body = f\"待结合{process or '该'}工序与 MES 数据进一步分析根因机理\"\n        if i == 2 and mes_evidence.get(\"\
+          ipqc_summary\"):\n            ipqc_note = _g(mes_evidence.get(\"ipqc_summary\"))\n            if ipqc_note and ipqc_note\
+          \ not in body:\n                body = f\"{body}（MES记录：{ipqc_note[:56]}）\"\n        dim = l_m1e[i] if i < len(l_m1e)\
           \ else (\"法\" if i >= 2 else \"机\")\n        if i == 0:\n            tag = f\"[MES:{mes_label}]\"\n        elif\
-          \ i == 3:\n            tag = f\"[规则:{rule_label}]\"\n        else:\n            tag = f\"[待现场确认:{_pending_tag_detail(pending[i\
-          \ - 1] if i - 1 < len(pending) else '')}]\"\n        why_q = \"\"\n        if i < len(why_seed) and isinstance(why_seed[i],\
-          \ dict):\n            why_q = _g(why_seed[i].get(\"why\"))\n        if not why_q:\n            why_q = default_whys[i]\
-          \ if i < len(default_whys) else f\"为什么（第{i + 1}层）?\"\n        why_chain.append(\n            {\"why\": why_q[:200],\
-          \ \"answer\": f\"【{dim}】{body} {tag}\".strip()[:500]}\n        )\n\n    d5_items = [\n        f\"【D4-L{i + 1}】{_g(d5_hints.get(f'l{i\
-          \ + 1}'))}\"\n        for i in range(4)\n        if _g(d5_hints.get(f\"l{i + 1}\"))\n    ]\n    d6_criteria = [\n\
-          \        f\"【验D5-L{i + 1}】{_g(d6_hints.get(f'l{i + 1}'))}\"\n        for i in range(4)\n        if _g(d6_hints.get(f\"\
-          l{i + 1}\"))\n    ]\n    if not d6_criteria and d5_items:\n        d6_criteria = [\n            f\"【验D5-L{i + 1}】连续3批次验证对策有效，相关记录完整\"\
-          \n            for i in range(min(4, len(d5_items)))\n        ]\n    if len(d5_items) < 1:\n        proc = process\
-          \ or \"相关\"\n        d5_items = [\n            f\"【D4-L1】针对{proc}工序根因制定设备/工艺参数纠正措施并完成首件确认\",\n            f\"【D4-L2】修订{proc}相关SOP/WI与点检标准，班组长复核并培训考核\"\
+          \ i == 1 and mes_l2_tag:\n            tag = mes_l2_tag\n        elif i == 2 and ipqc_l3_tag:\n            tag =\
+          \ ipqc_l3_tag\n        elif i == 3:\n            tag = f\"[规则:{rule_label}]\"\n        else:\n            tag =\
+          \ f\"[待现场确认:{_pending_tag_detail(pending[i - 1] if i - 1 < len(pending) else '')}]\"\n        why_q = \"\"\n   \
+          \     if i < len(why_seed) and isinstance(why_seed[i], dict):\n            why_q = _g(why_seed[i].get(\"why\"))\n\
+          \        if not why_q:\n            why_q = default_whys[i] if i < len(default_whys) else f\"为什么（第{i + 1}层）?\"\n\
+          \        why_chain.append(\n            {\"why\": why_q[:200], \"answer\": f\"【{dim}】{body} {tag}\".strip()[:500]}\n\
+          \        )\n\n    d5_items = [\n        f\"【D4-L{i + 1}】{_g(d5_hints.get(f'l{i + 1}'))}\"\n        for i in range(4)\n\
+          \        if _g(d5_hints.get(f\"l{i + 1}\"))\n    ]\n    d6_criteria = [\n        f\"【验D5-L{i + 1}】{_g(d6_hints.get(f'l{i\
+          \ + 1}'))}\"\n        for i in range(4)\n        if _g(d6_hints.get(f\"l{i + 1}\"))\n    ]\n    if not d6_criteria\
+          \ and d5_items:\n        d6_criteria = [\n            f\"【验D5-L{i + 1}】连续3批次验证对策有效，相关记录完整\"\n            for i in\
+          \ range(min(4, len(d5_items)))\n        ]\n    if len(d5_items) < 1:\n        proc = process or \"相关\"\n       \
+          \ d5_items = [\n            f\"【D4-L1】针对{proc}工序根因制定设备/工艺参数纠正措施并完成首件确认\",\n            f\"【D4-L2】修订{proc}相关SOP/WI与点检标准，班组长复核并培训考核\"\
           ,\n            f\"【D4-L3】完善{proc}工序Control Plan/CCP控制要求并纳入LPA审核\",\n            f\"【D4-L4】将{proc}根因纳入PFMEA/ECN横展，品质经理批准发布\"\
           ,\n        ]\n    if not d6_criteria:\n        d6_criteria = [\n            f\"【验D5-L{i + 1}】连续3批次验证对策有效，相关记录完整\"\
-          \n            for i in range(min(4, len(d5_items)))\n        ]\n\n    proc_label = process or \"相关\"\n    d7_items\
-          \ = [\n        f\"【防D5-L4】将{proc_label}工序根因纳入 PFMEA/Control Plan 季度评审及 ECN 横展确认\",\n        f\"【防D5-L2/L3】{proc_label}点检/SOP\
-          \ 纳入 LPA 分层审核，班组长抽检+品质稽核\",\n        f\"【横展】同{proc_label}线体/同结构料号对照 D5 清单开展风险排查\",\n        f\"【沉淀】将「{abnormal}+{proc_label}」纳入\
-          \ Lesson Learn 与岗前培训\",\n    ]\n    rate_note = f\"，改善前不良率{rate}\" if rate else \"\"\n    d8_confirmations = [\n\
-          \        f\"【结案】确认 D6 验证指标达标（连续3批次无同类不良{rate_note}），异常批次已隔离处置，批准关闭本 8D\",\n        \"【表彰】对 D1 改善小组及各工序工程师在根因分析、对策落实与验证中的贡献予以表彰\"\
-          ,\n        f\"【沉淀】将「{abnormal}+{proc_label}」经验纳入品质知识库，供后续类似问题参考\",\n    ]\n\n    return {\n        \"d1_team\":\
-          \ ctx.get(\"d1_team\"),\n        \"d2_problem\": ctx.get(\"d2_problem\"),\n        \"d3_containment\": ctx.get(\"\
-          d3_containment\"),\n        \"d4_root_cause\": {\n            \"defect_phenomenon\": brief.get(\"defect_phenomenon\"\
-          )\n            or _build_defect_phenomenon(part_no, abnormal, process, ctx),\n            \"why_chain\": why_chain,\n\
-          \        },\n        \"d5_corrective\": {\"items\": d5_items[:5]},\n        \"d6_verification\": {\"criteria\":\
-          \ d6_criteria[:5]},\n        \"d7_prevention\": {\"items\": d7_items[:4]},\n        \"d8_closure\": {\"confirmations\"\
-          : d8_confirmations[:3]},\n    }\n\n\ndef _json_str(obj: Any) -> str:\n    if not obj:\n        return \"{}\"\n \
-          \   return json.dumps(obj, ensure_ascii=False, indent=2)\n\n\ndef _fail(message: str) -> dict[str, Any]:\n    return\
-          \ {\n        \"d4_context\": {},\n        \"d4_context_json\": \"{}\",\n        \"report_skeleton_json\": \"{}\"\
-          ,\n        \"message\": message,\n    }\n\n\n\nimport re\nfrom typing import Any, Callable\n\nD3_TITLE = \"紧急遏制措施（24h内执行）\"\
-          \nLOW_DEFECT_RATE_PCT = 10.0\nLARGE_SHIPMENT_QTY = 5000.0\nMAX_D3_ITEMS = 8\n_D3_ITEM_NUM_PREFIX = re.compile(r\"\
-          ^\\d+\\.\\s*\")\n\n_PROCESS_PLACEHOLDERS = frozenset({\"\", \"待确认\", \"相关\", \"未知\", \"N/A\", \"无\"})\n\n\ndef _ctx_g(row:\
-          \ dict | None, *keys: str, default: str = \"\") -> str:\n    if not row:\n        return default\n    for key in\
-          \ keys:\n        if key in row and row[key] is not None:\n            s = str(row[key]).strip()\n            if\
-          \ s and s.lower() != \"null\":\n                return s\n    return default\n\n\ndef _format_rate(val: Any) ->\
-          \ str:\n    if val is None or val == \"\":\n        return \"\"\n    try:\n        f = float(val)\n        return\
-          \ f\"{f:.2f}%\"\n    except (TypeError, ValueError):\n        s = str(val).strip()\n        return s if \"%\" in\
-          \ s else f\"{s}%\"\n\n\ndef _format_qty(val: Any) -> str:\n    if val is None or val == \"\":\n        return \"\
-          \"\n    try:\n        f = float(val)\n        if f == int(f):\n            return str(int(f))\n        return str(f)\n\
-          \    except (TypeError, ValueError):\n        return str(val).strip()\n\n\ndef _parse_qty(val: Any) -> float:\n\
-          \    if val is None or val == \"\":\n        return 0.0\n    try:\n        return float(val)\n    except (TypeError,\
-          \ ValueError):\n        return 0.0\n\n\ndef _parse_defect_rate_pct(ctx: dict) -> float | None:\n    raw = _ctx_g(ctx,\
-          \ \"defect_rate\")\n    if not raw:\n        return None\n    text = str(raw).strip().replace(\"%\", \"\").replace(\"\
-          \ \", \"\")\n    try:\n        return float(text)\n    except (TypeError, ValueError):\n        return None\n\n\n\
-          def _is_low_defect_rate(ctx: dict) -> bool:\n    rate = _parse_defect_rate_pct(ctx)\n    return rate is not None\
-          \ and rate < LOW_DEFECT_RATE_PCT\n\n\ndef _is_valid_process_label(proc: str) -> bool:\n    p = (proc or \"\").strip().replace(\"\
-          工序\", \"\")\n    return bool(p) and p not in _PROCESS_PLACEHOLDERS\n\n\ndef _normalize_process_label(text: str)\
-          \ -> str:\n    return (text or \"\").strip().replace(\"工序\", \"\")\n\n\ndef _process_name_matches(focus: str, process_name:\
-          \ str) -> bool:\n    f = _normalize_process_label(focus)\n    p = _normalize_process_label(process_name)\n    if\
-          \ not f or not p:\n        return False\n    return f in p or p in f\n\n\ndef _is_real_mes_desc(mes_desc: str, user_reason:\
-          \ str) -> bool:\n    mes = (mes_desc or \"\").strip()\n    user = (user_reason or \"\").strip()\n    if not mes\
-          \ or mes == user:\n        return False\n    if user and user in mes and len(mes) > len(user) + 8:\n        return\
-          \ True\n    return len(mes) > max(len(user) + 10, 20)\n\n\ndef _sanitize_problem_desc(text: str) -> str:\n    t\
-          \ = (text or \"\").strip()\n    if not t:\n        return t\n    for phrase in (\n        \"请知悉\",\n        \"请知悉查找原因\"\
-          ,\n        \"查找原因，并提供有效的改善措施\",\n        \"查找原因并提供有效的改善措施\",\n        \"并提供有效的改善措施\",\n        \"并提供有效改进措施\",\n\
-          \        \"查找原因\",\n    ):\n        t = t.replace(phrase, \"\")\n    t = re.sub(r\"[，,。\\s]+$\", \"\", t)\n    t\
-          \ = re.sub(r\"^[，,。\\s]+\", \"\", t)\n    return t.strip()\n\n\ndef _build_problem_summary(part_no: str, abnormal_reason:\
-          \ str, ctx: dict) -> str:\n    hist = ctx.get(\"historical_cases\") or []\n    first_case = hist[0] if isinstance(hist,\
-          \ list) and hist and isinstance(hist[0], dict) else {}\n\n    mes_desc = _ctx_g(ctx, \"problem_desc\") or _ctx_g(first_case,\
-          \ \"problem_desc\")\n    process = _ctx_g(ctx, \"occurrence_process\") or _ctx_g(first_case, \"occurrence_process\"\
-          )\n    rate_raw = _ctx_g(ctx, \"defect_rate\") or _ctx_g(first_case, \"defect_rate\")\n    rate = _format_rate(rate_raw)\n\
-          \    qty = _ctx_g(ctx, \"defect_quantity\") or _format_qty(first_case.get(\"defect_quantity\"))\n    user = abnormal_reason\
-          \ or \"品质异常\"\n    use_mes_desc = mes_desc if _is_real_mes_desc(mes_desc, abnormal_reason) else \"\"\n\n    chunks:\
-          \ list[str] = [f\"料号{part_no}\"]\n    if process:\n        chunks.append(f\"在{process}工序\")\n    chunks.append(f\"\
-          发生{user}\")\n\n    stats: list[str] = []\n    rate_pct = _parse_defect_rate_pct({**ctx, \"defect_rate\": rate_raw})\n\
-          \    if rate and rate_pct is not None and rate_pct > 0.01:\n        stats.append(f\"不良率{rate}\")\n    if qty:\n\
-          \        stats.append(f\"影响{qty}PNL\" if qty.isdigit() else f\"影响数量{qty}\")\n    if stats:\n        chunks.append(\"\
-          ，\" + \"、\".join(stats))\n\n    sentence = \"\".join(chunks)\n    if use_mes_desc:\n        cleaned = _sanitize_problem_desc(use_mes_desc)\n\
-          \        if cleaned:\n            sentence += f\"：{cleaned.rstrip('。')}\"\n    return sentence + \"。\"\n\n\ndef\
-          \ _wip_processes(ctx: dict) -> list[str]:\n    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"wip_status\"\
-          ), dict) else {}\n    lines = wip.get(\"lines\") if isinstance(wip.get(\"lines\"), list) else []\n    processes:\
-          \ list[str] = []\n    for line in lines:\n        if not isinstance(line, dict):\n            continue\n       \
-          \ process = _ctx_g(line, \"process\")\n        if process and process not in processes:\n            processes.append(process)\n\
-          \    return processes\n\n\ndef _join_processes(procs: list[str]) -> str:\n    return \"、\".join(procs) if procs\
-          \ else \"\"\n\n\n_DEFAULT_PROCESS_ROUTE: tuple[str, ...] = (\n    \"开料\",\n    \"内层\",\n    \"压合\",\n    \"层压\"\
-          ,\n    \"钻孔\",\n    \"机械钻孔\",\n    \"沉铜\",\n    \"电镀\",\n    \"图电\",\n    \"线路\",\n    \"外层线路\",\n    \"蚀刻\",\n\
-          \    \"阻焊\",\n    \"绿油\",\n    \"一次阻焊\",\n    \"曝光\",\n    \"字符\",\n    \"文字\",\n    \"丝印\",\n    \"成型\",\n    \"\
-          锣板\",\n    \"CNC\",\n    \"FQC\",\n    \"AOI\",\n    \"测试\",\n    \"OSP\",\n    \"包装\",\n)\n\n\ndef _route_index(process:\
-          \ str) -> int | None:\n    norm = _normalize_process_label(process)\n    if not norm:\n        return None\n   \
-          \ best: int | None = None\n    for i, step in enumerate(_DEFAULT_PROCESS_ROUTE):\n        step_norm = _normalize_process_label(step)\n\
+          \n            for i in range(min(4, len(d5_items)))\n        ]\n    mes_d6 = d6_criteria_from_batch_trace(batch_trace,\
+          \ process)\n    if mes_d6:\n        d6_criteria = mes_d6 + [c for c in d6_criteria if c not in mes_d6][:5 - len(mes_d6)]\n\
+          \        d6_criteria = d6_criteria[:5]\n\n    proc_label = process or \"相关\"\n    d7_items = [\n        f\"【防D5-L4】将{proc_label}工序根因纳入\
+          \ PFMEA/Control Plan 季度评审及 ECN 横展确认\",\n        f\"【防D5-L2/L3】{proc_label}点检/SOP 纳入 LPA 分层审核，班组长抽检+品质稽核\",\n   \
+          \     f\"【横展】同{proc_label}线体/同结构料号对照 D5 清单开展风险排查\",\n        f\"【沉淀】将「{abnormal}+{proc_label}」纳入 Lesson Learn 与岗前培训\"\
+          ,\n    ]\n    rate_note = f\"，改善前不良率{rate}\" if rate else \"\"\n    d8_confirmations = [\n        f\"【结案】确认 D6 验证指标达标（连续3批次无同类不良{rate_note}），异常批次已隔离处置，批准关闭本\
+          \ 8D\",\n        \"【表彰】对 D1 改善小组及各工序工程师在根因分析、对策落实与验证中的贡献予以表彰\",\n        f\"【沉淀】将「{abnormal}+{proc_label}」经验纳入品质知识库，供后续类似问题参考\"\
+          ,\n    ]\n\n    return {\n        \"d1_team\": ctx.get(\"d1_team\"),\n        \"d2_problem\": ctx.get(\"d2_problem\"\
+          ),\n        \"d3_containment\": ctx.get(\"d3_containment\"),\n        \"d4_root_cause\": {\n            \"defect_phenomenon\"\
+          : brief.get(\"defect_phenomenon\")\n            or _build_defect_phenomenon(part_no, abnormal, process, ctx),\n\
+          \            \"why_chain\": why_chain,\n        },\n        \"d5_corrective\": {\"items\": d5_items[:5]},\n    \
+          \    \"d6_verification\": {\"criteria\": d6_criteria[:5]},\n        \"d7_prevention\": {\"items\": d7_items[:4]},\n\
+          \        \"d8_closure\": {\"confirmations\": d8_confirmations[:3]},\n    }\n\n\ndef _json_str(obj: Any) -> str:\n\
+          \    if not obj:\n        return \"{}\"\n    return json.dumps(obj, ensure_ascii=False, indent=2)\n\n\ndef _fail(message:\
+          \ str) -> dict[str, Any]:\n    return {\n        \"d4_context\": {},\n        \"d4_context_json\": \"{}\",\n   \
+          \     \"report_skeleton_json\": \"{}\",\n        \"message\": message,\n    }\n\n\n\nimport re\nfrom typing import\
+          \ Any, Callable\n\nD3_TITLE = \"紧急遏制措施（24h内执行）\"\nLOW_DEFECT_RATE_PCT = 10.0\nLARGE_SHIPMENT_QTY = 5000.0\nMAX_D3_ITEMS\
+          \ = 8\n_D3_ITEM_NUM_PREFIX = re.compile(r\"^\\d+\\.\\s*\")\n\n_PROCESS_PLACEHOLDERS = frozenset({\"\", \"待确认\",\
+          \ \"相关\", \"未知\", \"N/A\", \"无\"})\n\n\ndef _ctx_g(row: dict | None, *keys: str, default: str = \"\") -> str:\n\
+          \    if not row:\n        return default\n    for key in keys:\n        if key in row and row[key] is not None:\n\
+          \            s = str(row[key]).strip()\n            if s and s.lower() != \"null\":\n                return s\n\
+          \    return default\n\n\ndef _parse_qty(val: Any) -> float:\n    if val is None or val == \"\":\n        return\
+          \ 0.0\n    try:\n        return float(val)\n    except (TypeError, ValueError):\n        s = str(val).strip().replace(\"\
+          ,\", \"\")\n        try:\n            return float(s)\n        except ValueError:\n            return 0.0\n\n\n\
+          def _package_shipment_context(ctx: dict) -> dict[str, Any]:\n    fn = globals().get(\"package_shipment_context\"\
+          )\n    if callable(fn):\n        return fn(ctx)\n    try:\n        from mes_batch_trace import package_shipment_context\
+          \ as _psc\n\n        return _psc(ctx)\n    except ImportError:\n        return {\"has_packages\": False}\n\n\ndef\
+          \ _format_rate(val: Any) -> str:\n    if val is None or val == \"\":\n        return \"\"\n    try:\n        f =\
+          \ float(val)\n        return f\"{f:.2f}%\"\n    except (TypeError, ValueError):\n        s = str(val).strip()\n\
+          \        return s if \"%\" in s else f\"{s}%\"\n\n\ndef _format_qty(val: Any) -> str:\n    if val is None or val\
+          \ == \"\":\n        return \"\"\n    try:\n        f = float(val)\n        if f == int(f):\n            return str(int(f))\n\
+          \        return str(f)\n    except (TypeError, ValueError):\n        return str(val).strip()\n\n\ndef _parse_defect_rate_pct(ctx:\
+          \ dict) -> float | None:\n    raw = _ctx_g(ctx, \"defect_rate\")\n    if not raw:\n        return None\n    text\
+          \ = str(raw).strip().replace(\"%\", \"\").replace(\" \", \"\")\n    try:\n        return float(text)\n    except\
+          \ (TypeError, ValueError):\n        return None\n\n\ndef _is_low_defect_rate(ctx: dict) -> bool:\n    rate = _parse_defect_rate_pct(ctx)\n\
+          \    return rate is not None and rate < LOW_DEFECT_RATE_PCT\n\n\ndef _is_valid_process_label(proc: str) -> bool:\n\
+          \    p = (proc or \"\").strip().replace(\"工序\", \"\")\n    return bool(p) and p not in _PROCESS_PLACEHOLDERS\n\n\
+          \ndef _normalize_process_label(text: str) -> str:\n    return (text or \"\").strip().replace(\"工序\", \"\")\n\n\n\
+          def _process_name_matches(focus: str, process_name: str) -> bool:\n    f = _normalize_process_label(focus)\n   \
+          \ p = _normalize_process_label(process_name)\n    if not f or not p:\n        return False\n    return f in p or\
+          \ p in f\n\n\ndef _is_real_mes_desc(mes_desc: str, user_reason: str) -> bool:\n    mes = (mes_desc or \"\").strip()\n\
+          \    user = (user_reason or \"\").strip()\n    if not mes or mes == user:\n        return False\n    if user and\
+          \ user in mes and len(mes) > len(user) + 8:\n        return True\n    return len(mes) > max(len(user) + 10, 20)\n\
+          \n\ndef _sanitize_problem_desc(text: str) -> str:\n    t = (text or \"\").strip()\n    if not t:\n        return\
+          \ t\n    for phrase in (\n        \"请知悉\",\n        \"请知悉查找原因\",\n        \"查找原因，并提供有效的改善措施\",\n        \"查找原因并提供有效的改善措施\"\
+          ,\n        \"并提供有效的改善措施\",\n        \"并提供有效改进措施\",\n        \"查找原因\",\n    ):\n        t = t.replace(phrase, \"\"\
+          )\n    t = re.sub(r\"[，,。\\s]+$\", \"\", t)\n    t = re.sub(r\"^[，,。\\s]+\", \"\", t)\n    return t.strip()\n\n\n\
+          def _build_problem_summary(part_no: str, abnormal_reason: str, ctx: dict) -> str:\n    hist = ctx.get(\"historical_cases\"\
+          ) or []\n    first_case = hist[0] if isinstance(hist, list) and hist and isinstance(hist[0], dict) else {}\n\n \
+          \   mes_desc = _ctx_g(ctx, \"problem_desc\") or _ctx_g(first_case, \"problem_desc\")\n    process = _ctx_g(ctx,\
+          \ \"occurrence_process\") or _ctx_g(first_case, \"occurrence_process\")\n    rate_raw = _ctx_g(ctx, \"defect_rate\"\
+          ) or _ctx_g(first_case, \"defect_rate\")\n    rate = _format_rate(rate_raw)\n    qty = _ctx_g(ctx, \"defect_quantity\"\
+          ) or _format_qty(first_case.get(\"defect_quantity\"))\n    user = abnormal_reason or \"品质异常\"\n    use_mes_desc\
+          \ = mes_desc if _is_real_mes_desc(mes_desc, abnormal_reason) else \"\"\n\n    chunks: list[str] = [f\"料号{part_no}\"\
+          ]\n    if process:\n        chunks.append(f\"在{process}工序\")\n    chunks.append(f\"发生{user}\")\n\n    stats: list[str]\
+          \ = []\n    rate_pct = _parse_defect_rate_pct({**ctx, \"defect_rate\": rate_raw})\n    if rate and rate_pct is not\
+          \ None and rate_pct > 0.01:\n        stats.append(f\"不良率{rate}\")\n    if qty:\n        stats.append(f\"影响{qty}PNL\"\
+          \ if qty.isdigit() else f\"影响数量{qty}\")\n    if stats:\n        chunks.append(\"，\" + \"、\".join(stats))\n\n   \
+          \ sentence = \"\".join(chunks)\n    if use_mes_desc:\n        cleaned = _sanitize_problem_desc(use_mes_desc)\n \
+          \       if cleaned:\n            sentence += f\"：{cleaned.rstrip('。')}\"\n    return sentence + \"。\"\n\n\ndef _wip_processes(ctx:\
+          \ dict) -> list[str]:\n    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"wip_status\"), dict) else {}\n\
+          \    lines = wip.get(\"lines\") if isinstance(wip.get(\"lines\"), list) else []\n    processes: list[str] = []\n\
+          \    for line in lines:\n        if not isinstance(line, dict):\n            continue\n        process = _ctx_g(line,\
+          \ \"process\")\n        if process and process not in processes:\n            processes.append(process)\n    return\
+          \ processes\n\n\ndef _join_processes(procs: list[str]) -> str:\n    return \"、\".join(procs) if procs else \"\"\n\
+          \n\n_DEFAULT_PROCESS_ROUTE: tuple[str, ...] = (\n    \"开料\",\n    \"内层\",\n    \"压合\",\n    \"层压\",\n    \"钻孔\"\
+          ,\n    \"机械钻孔\",\n    \"沉铜\",\n    \"电镀\",\n    \"图电\",\n    \"线路\",\n    \"外层线路\",\n    \"蚀刻\",\n    \"阻焊\",\n\
+          \    \"绿油\",\n    \"一次阻焊\",\n    \"曝光\",\n    \"字符\",\n    \"文字\",\n    \"丝印\",\n    \"成型\",\n    \"锣板\",\n    \"\
+          CNC\",\n    \"FQC\",\n    \"AOI\",\n    \"测试\",\n    \"OSP\",\n    \"包装\",\n)\n\n\ndef _route_index(process: str)\
+          \ -> int | None:\n    norm = _normalize_process_label(process)\n    if not norm:\n        return None\n    best:\
+          \ int | None = None\n    for i, step in enumerate(_DEFAULT_PROCESS_ROUTE):\n        step_norm = _normalize_process_label(step)\n\
           \        if norm == step_norm or norm in step_norm or step_norm in norm:\n            best = i\n    return best\n\
           \n\ndef _resolve_occurrence_index(occurrence: str) -> int | None:\n    if not occurrence:\n        return None\n\
           \    idx = _route_index(occurrence)\n    if idx is not None:\n        return idx\n    for step in _DEFAULT_PROCESS_ROUTE:\n\
@@ -1965,63 +2268,85 @@ workflow:
           \           f\"按异常特征100%复检并标识，合格加贴放行标签、不合格禁止出货\"\n        )\n    if _is_low_defect_rate(ctx):\n        ship = _parse_qty(ctx.get(\"\
           shipment_quantity\"))\n        if has_wip or ship > 0:\n            line += \"；低不良率场景仍须按登记出货/在制范围加严全检，不得因不良率低而放宽\"\
           \n    return line\n\n\ndef _d3_shipment_trace_line(\n    ctx: dict,\n    *,\n    has_wip: bool,\n    ship_qty: float,\n\
-          \    defect_qty: float,\n) -> str | None:\n    if ship_qty <= 0:\n        return None\n    qty_text = _format_qty(ship_qty)\n\
-          \    large = ship_qty >= LARGE_SHIPMENT_QTY\n\n    if has_wip and defect_qty > 0 and abs(ship_qty - defect_qty)\
-          \ < 0.01:\n        return (\n            f\"核查MES登记出货约{qty_text}PNL：本批异常品均为在制品已隔离加严，\"\n            f\"经比对上述出货登记非本异常批次/暂无关联出货需拦截\"\
-          \n        )\n\n    if has_wip:\n        if large:\n            return (\n                f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\
-          \n                f\"已通过主责工序的在制按异常特征100%全检隔离；\"\n                f\"已出货批次启动批次追溯、在途拦截及客户端风险通报\"\n            )\n\
-          \        return (\n            f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\n            f\"已通过主责工序的在制按异常特征全检隔离；\"\n  \
-          \          f\"评估关联出货批次，启动追溯/拦截并记录比对结果\"\n        )\n\n    if large:\n        return (\n            f\"追溯出货记录（登记约{qty_text}PNL，大批量），\"\
-          \n            f\"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检\"\n        )\n    low_prefix = \"虽不良率较低，仍\" if _is_low_defect_rate(ctx)\
-          \ else \"\"\n    return (\n        f\"{low_prefix}追溯出货记录（登记出货数量约{qty_text}PNL），\"\n        f\"评估并启动召回/拦截在途货物\"\n\
-          \    )\n\n\ndef _d3_empty_shipment_line(*, has_wip: bool) -> str:\n    scope = \"在制/WIP\" if has_wip else \"在制/WIP/线边库存\"\
-          \n    return (\n        f\"MES出货数量登记为空/缺失，按{scope}范围100%排查相关批次，\"\n        f\"数量登记缺失不豁免围堵；确认后再评估出货关联风险\"\n    )\n\
-          \n\ndef _d3_film_scratch_inspect_line(abnormal: str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in\
-          \ text for k in (\"菲林擦花\", \"菲林擦伤\", \"菲林印\", \"菲林划伤\", \"定位菲林\")):\n        return (\n            \"建立临时检验标准：5倍放大镜全检线路图形，可见擦花/压痕/脏污判NG，\"\
-          \n            \"工位保留OK/NG限度样本；100%复检在制/库存品并标识隔离\"\n        )\n    return None\n\n\ndef _d3_should_skip_pad_offset_line(items:\
-          \ list[str], has_wip: bool) -> bool:\n    if any(k in i for k in (\"X-RAY\", \"AOI\") for i in items):\n       \
-          \ return True\n    if not has_wip and items:\n        head = items[0]\n        if any(k in head for k in (\"100%复检\"\
-          , \"100%全检\", \"按异常特征\")):\n            return True\n    return False\n\n\ndef _d3_pad_offset_inspect_line(abnormal:\
-          \ str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in text for k in (\"PAD\", \"偏位\", \"BGA\", \"\
-          图形偏移\", \"对位\", \"Mark\")):\n        return (\n            \"对库存品、在制品及线边半成品按PAD/图形偏位特征100% X-RAY或AOI全尺寸复测，\"\n \
-          \           \"超差品标识隔离，合格品加贴放行标签，不合格品禁止出货或流转\"\n        )\n    return None\n\n\ndef _d3_via_mask_inspect_line(abnormal:\
-          \ str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in text for k in (\"过孔\", \"VIA\", \"Via\", \"\
-          via\", \"掉油\", \"露铜\")):\n        return (\n            \"对异常批次100%过孔/VIA/定位点掉油位显微或AVI加严复检并标识隔离，\"\n           \
-          \ \"不合格品禁止流入下道工序\"\n        )\n    return None\n\n\ndef _d3_board_thickness_line(abnormal: str) -> str | None:\n\
-          \    text = abnormal or \"\"\n    if any(k in text for k in (\"板厚\", \"厚度不合格\", \"厚度超差\")):\n        return (\n\
-          \            \"对异常批次按EQ/客户图纸复测板厚（≥3点/PCS，记录量具/点位/是否含白油字符层）并隔离超差品\"\n        )\n    return None\n\n\ndef _has_wip_split_tags(items:\
-          \ list[str]) -> bool:\n    text = \"\\n\".join(items)\n    if re.search(r\"【[^】]*、[^】]*·前道】\", text):\n        return\
-          \ False\n    if re.search(r\"【[^】]*、[^】]*·后道】\", text):\n        return False\n    return \"·前道】\" in text and \"\
-          ·后道】\" in text\n\n\ndef _has_merged_wip_inspect(items: list[str]) -> bool:\n    for item in items:\n        if \"\
-          ·前道】\" in item or \"·后道】\" in item or \"·主责】\" in item[:20]:\n            continue\n        if re.search(r\"对在[^（]+、[^（]+工序\"\
-          , item) and \"100%\" in item:\n            return True\n    return False\n\n\ndef _has_shipment_trace_line(items:\
-          \ list[str]) -> bool:\n    blob = \"\\n\".join(str(i) for i in items)\n    return any(k in blob for k in (\"出货\"\
-          , \"MES登记\", \"追溯出货\", \"已登记出货\", \"核查MES\"))\n\n\ndef _has_customer_notify_line(items: list[str]) -> bool:\n  \
-          \  return any(\"通知\" in i and (\"客户\" in i or \"品质异常\" in i) for i in items)\n\n\ndef append_d3_shipment_and_notify(items:\
+          \    defect_qty: float,\n) -> str | None:\n    pkg_ctx = _package_shipment_context(ctx)\n    pkg_detail = str(pkg_ctx.get(\"\
+          detail_d3\") or \"\").strip() if pkg_ctx.get(\"has_packages\") else \"\"\n    pkg_qty = float(pkg_ctx.get(\"pkg_qty\"\
+          ) or 0) if pkg_ctx.get(\"has_packages\") else 0.0\n    effective_qty = ship_qty\n    if pkg_qty > 0:\n        effective_qty\
+          \ = max(ship_qty, pkg_qty)\n\n    if effective_qty <= 0 and not pkg_detail:\n        return None\n\n    qty_text\
+          \ = _format_qty(effective_qty) if effective_qty > 0 else str(pkg_ctx.get(\"qty_text\") or \"\")\n    large = effective_qty\
+          \ >= LARGE_SHIPMENT_QTY\n\n    if pkg_detail:\n        if has_wip and defect_qty > 0 and ship_qty > 0 and abs(ship_qty\
+          \ - defect_qty) < 0.01:\n            return (\n                f\"核查MES{pkg_detail}：本批异常品均为在制品已隔离加严，\"\n       \
+          \         f\"经比对上述包装/出货登记非本异常批次/暂无关联出货需拦截\"\n            )\n\n        outbound = int(pkg_ctx.get(\"outbound_count\"\
+          ) or 0)\n        if has_wip:\n            if outbound > 0:\n                return (\n                    f\"对在制/WIP与已出库包装分开处置：已通过主责工序的在制按异常特征100%全检隔离；\"\
+          \n                    f\"MES{pkg_detail}含已出库{outbound}箱，启动批次追溯/在途拦截及客户端风险通报\"\n                )\n            if\
+          \ large:\n                return (\n                    f\"对在制/WIP与已登记包装分开处置：\"\n                    f\"已通过主责工序的在制按异常特征100%全检隔离；\"\
+          \n                    f\"核查MES{pkg_detail}，启动批次追溯/在途拦截及客户端风险通报\"\n                )\n            return (\n    \
+          \            f\"对在制/WIP与已登记包装分开处置：\"\n                f\"已通过主责工序的在制按异常特征全检隔离；\"\n                f\"核查MES{pkg_detail}，评估关联出货并记录比对结果\"\
+          \n            )\n\n        if outbound > 0:\n            return (\n                f\"追溯MES{pkg_detail}，启动批次追溯/在途拦截/客户端风险通报，\"\
+          \n                f\"按异常特征100%复检\"\n            )\n        lot = str(pkg_ctx.get(\"occurrence_lot\") or \"\").strip()\n\
+          \        statuses = pkg_ctx.get(\"statuses\") if isinstance(pkg_ctx.get(\"statuses\"), list) else []\n        if\
+          \ lot and any(\"已入库\" in str(s) for s in statuses):\n            return (\n                f\"核查MES{pkg_detail}：异常批次{lot}已入库待发运，\"\
+          \n                f\"加贴隔离标识并禁止出库直至复检合格\"\n            )\n        low_prefix = \"虽不良率较低，仍\" if _is_low_defect_rate(ctx)\
+          \ else \"\"\n        return (\n            f\"{low_prefix}追溯MES{pkg_detail}，确认包装/出库状态并启动拦截或召回评估\"\n        )\n\n\
+          \    qty_text = _format_qty(ship_qty)\n    large = ship_qty >= LARGE_SHIPMENT_QTY\n\n    if has_wip and defect_qty\
+          \ > 0 and abs(ship_qty - defect_qty) < 0.01:\n        return (\n            f\"核查MES登记出货约{qty_text}PNL：本批异常品均为在制品已隔离加严，\"\
+          \n            f\"经比对上述出货登记非本异常批次/暂无关联出货需拦截\"\n        )\n\n    if has_wip:\n        if large:\n            return\
+          \ (\n                f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\n                f\"已通过主责工序的在制按异常特征100%全检隔离；\"\n    \
+          \            f\"已出货批次启动批次追溯、在途拦截及客户端风险通报\"\n            )\n        return (\n            f\"对在制/WIP与已登记出货约{qty_text}PNL分开处置：\"\
+          \n            f\"已通过主责工序的在制按异常特征全检隔离；\"\n            f\"评估关联出货批次，启动追溯/拦截并记录比对结果\"\n        )\n\n    if large:\n\
+          \        return (\n            f\"追溯出货记录（登记约{qty_text}PNL，大批量），\"\n            f\"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检\"\
+          \n        )\n    low_prefix = \"虽不良率较低，仍\" if _is_low_defect_rate(ctx) else \"\"\n    return (\n        f\"{low_prefix}追溯出货记录（登记出货数量约{qty_text}PNL），\"\
+          \n        f\"评估并启动召回/拦截在途货物\"\n    )\n\n\ndef _d3_empty_shipment_line(*, has_wip: bool) -> str:\n    scope = \"\
+          在制/WIP\" if has_wip else \"在制/WIP/线边库存\"\n    return (\n        f\"MES出货数量登记为空/缺失，按{scope}范围100%排查相关批次，\"\n    \
+          \    f\"数量登记缺失不豁免围堵；确认后再评估出货关联风险\"\n    )\n\n\ndef _d3_film_scratch_inspect_line(abnormal: str) -> str | None:\n\
+          \    text = abnormal or \"\"\n    if any(k in text for k in (\"菲林擦花\", \"菲林擦伤\", \"菲林印\", \"菲林划伤\", \"定位菲林\")):\n\
+          \        return (\n            \"建立临时检验标准：5倍放大镜全检线路图形，可见擦花/压痕/脏污判NG，\"\n            \"工位保留OK/NG限度样本；100%复检在制/库存品并标识隔离\"\
+          \n        )\n    return None\n\n\ndef _d3_should_skip_pad_offset_line(items: list[str], has_wip: bool) -> bool:\n\
+          \    if any(k in i for k in (\"X-RAY\", \"AOI\") for i in items):\n        return True\n    if not has_wip and items:\n\
+          \        head = items[0]\n        if any(k in head for k in (\"100%复检\", \"100%全检\", \"按异常特征\")):\n            return\
+          \ True\n    return False\n\n\ndef _d3_pad_offset_inspect_line(abnormal: str) -> str | None:\n    text = abnormal\
+          \ or \"\"\n    if any(k in text for k in (\"PAD\", \"偏位\", \"BGA\", \"图形偏移\", \"对位\", \"Mark\")):\n        return\
+          \ (\n            \"对库存品、在制品及线边半成品按PAD/图形偏位特征100% X-RAY或AOI全尺寸复测，\"\n            \"超差品标识隔离，合格品加贴放行标签，不合格品禁止出货或流转\"\
+          \n        )\n    return None\n\n\ndef _d3_via_mask_inspect_line(abnormal: str) -> str | None:\n    text = abnormal\
+          \ or \"\"\n    if any(k in text for k in (\"过孔\", \"VIA\", \"Via\", \"via\", \"掉油\", \"露铜\")):\n        return (\n\
+          \            \"对异常批次100%过孔/VIA/定位点掉油位显微或AVI加严复检并标识隔离，\"\n            \"不合格品禁止流入下道工序\"\n        )\n    return None\n\
+          \n\ndef _d3_board_thickness_line(abnormal: str) -> str | None:\n    text = abnormal or \"\"\n    if any(k in text\
+          \ for k in (\"板厚\", \"厚度不合格\", \"厚度超差\")):\n        return (\n            \"对异常批次按EQ/客户图纸复测板厚（≥3点/PCS，记录量具/点位/是否含白油字符层）并隔离超差品\"\
+          \n        )\n    return None\n\n\ndef _has_wip_split_tags(items: list[str]) -> bool:\n    text = \"\\n\".join(items)\n\
+          \    if re.search(r\"【[^】]*、[^】]*·前道】\", text):\n        return False\n    if re.search(r\"【[^】]*、[^】]*·后道】\", text):\n\
+          \        return False\n    return \"·前道】\" in text and \"·后道】\" in text\n\n\ndef _has_merged_wip_inspect(items:\
+          \ list[str]) -> bool:\n    for item in items:\n        if \"·前道】\" in item or \"·后道】\" in item or \"·主责】\" in item[:20]:\n\
+          \            continue\n        if re.search(r\"对在[^（]+、[^（]+工序\", item) and \"100%\" in item:\n            return\
+          \ True\n    return False\n\n\ndef _has_shipment_trace_line(items: list[str]) -> bool:\n    blob = \"\\n\".join(str(i)\
+          \ for i in items)\n    return any(\n        k in blob\n        for k in (\n            \"出货\",\n            \"MES登记\"\
+          ,\n            \"追溯出货\",\n            \"已登记出货\",\n            \"核查MES\",\n            \"MES包装\",\n            \"\
+          包装追溯\",\n            \"追溯MES\",\n        )\n    )\n\n\ndef _has_customer_notify_line(items: list[str]) -> bool:\n\
+          \    return any(\"通知\" in i and (\"客户\" in i or \"品质异常\" in i) for i in items)\n\n\ndef append_d3_shipment_and_notify(items:\
           \ list[str], ctx: dict) -> list[str]:\n    \"\"\"WIP 分条已正确但缺出货追溯/客户通知时，补末尾条目（不重建前段）。\"\"\"\n    out = list(items)\n\
           \    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"wip_status\"), dict) else {}\n    has_wip = bool(wip.get(\"\
           has_wip\"))\n    ship_qty = _parse_qty(ctx.get(\"shipment_quantity\"))\n    defect_qty = _parse_qty(ctx.get(\"defect_quantity\"\
-          ))\n    customer = _ctx_g(ctx, \"customer_name\")\n\n    to_add: list[str] = []\n    if ship_qty > 0 and not _has_shipment_trace_line(out):\n\
-          \        trace = _d3_shipment_trace_line(\n            ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty\n\
-          \        )\n        if trace:\n            to_add.append(trace)\n    if customer and not _has_customer_notify_line(out):\n\
-          \        to_add.append(f\"立即通知{customer}品质异常情况\")\n    elif ship_qty > 0 and not customer and not _has_customer_notify_line(out):\n\
-          \        to_add.append(\"通知客户品质异常情况\")\n\n    if to_add:\n        out.extend(_enrich_d3_items(to_add, ctx))\n\n\
-          \    cap = MAX_D3_ITEMS if has_wip else 6\n    return out[:cap]\n\n\ndef d3_needs_rebuild(items: list[str], ctx:\
-          \ dict) -> bool:\n    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"wip_status\"), dict) else {}\n    if\
-          \ not wip.get(\"has_wip\"):\n        return False\n    procs = _wip_processes(ctx)\n    if len(procs) < 2:\n   \
-          \     return False\n    if not _is_valid_process_label(_ctx_g(ctx, \"occurrence_process\")):\n        return True\n\
-          \    if not items:\n        return True\n    blob = \"\\n\".join(str(i) for i in items)\n    if \"待确认\" in blob:\n\
-          \        return True\n    if re.search(r\"【[^】]*、[^】]*·前道】\", blob):\n        return True\n    if re.search(r\"\
-          【[^】]*、[^】]*·后道】\", blob):\n        return True\n    if _has_merged_wip_inspect(items):\n        return True\n \
-          \   if not _has_wip_split_tags(items):\n        return True\n    return False\n\n\ndef build_d3_containment(ctx:\
+          ))\n    pkg_ctx = _package_shipment_context(ctx)\n    has_ship_trace = ship_qty > 0 or bool(pkg_ctx.get(\"has_packages\"\
+          ))\n\n    to_add: list[str] = []\n    if has_ship_trace and not _has_shipment_trace_line(out):\n        trace =\
+          \ _d3_shipment_trace_line(\n            ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty\n       \
+          \ )\n        if trace:\n            to_add.append(trace)\n    customer = _ctx_g(ctx, \"customer_name\")\n    if\
+          \ customer and not _has_customer_notify_line(out):\n        to_add.append(f\"立即通知{customer}品质异常情况\")\n    elif ship_qty\
+          \ > 0 and not customer and not _has_customer_notify_line(out):\n        to_add.append(\"通知客户品质异常情况\")\n\n    if\
+          \ to_add:\n        out.extend(_enrich_d3_items(to_add, ctx))\n\n    cap = MAX_D3_ITEMS if has_wip else 6\n    return\
+          \ out[:cap]\n\n\ndef d3_needs_rebuild(items: list[str], ctx: dict) -> bool:\n    wip = ctx.get(\"wip_status\") if\
+          \ isinstance(ctx.get(\"wip_status\"), dict) else {}\n    if not wip.get(\"has_wip\"):\n        return False\n  \
+          \  procs = _wip_processes(ctx)\n    if len(procs) < 2:\n        return False\n    if not _is_valid_process_label(_ctx_g(ctx,\
+          \ \"occurrence_process\")):\n        return True\n    if not items:\n        return True\n    blob = \"\\n\".join(str(i)\
+          \ for i in items)\n    if \"待确认\" in blob:\n        return True\n    if re.search(r\"【[^】]*、[^】]*·前道】\", blob):\n\
+          \        return True\n    if re.search(r\"【[^】]*、[^】]*·后道】\", blob):\n        return True\n    if _has_merged_wip_inspect(items):\n\
+          \        return True\n    if not _has_wip_split_tags(items):\n        return True\n    return False\n\n\ndef build_d3_containment(ctx:\
           \ dict, part_no: str = \"\") -> dict:\n    items: list[str] = []\n    occurrence = _ctx_g(ctx, \"occurrence_process\"\
           ) or \"相关\"\n    customer = _ctx_g(ctx, \"customer_name\")\n\n    wip = ctx.get(\"wip_status\") if isinstance(ctx.get(\"\
           wip_status\"), dict) else {}\n    has_wip = bool(wip.get(\"has_wip\"))\n    ship_qty = _parse_qty(ctx.get(\"shipment_quantity\"\
-          ))\n    defect_qty = _parse_qty(ctx.get(\"defect_quantity\"))\n\n    if has_wip:\n        stop = _d3_stop_items(ctx)\n\
-          \        items.extend(stop)\n        items.append(_d3_full_inspect_line(ctx, has_wip=True, occurrence=occurrence))\n\
-          \    elif ship_qty > 0 or defect_qty > 0:\n        items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))\n\
-          \        post_hold = _d3_post_route_hold_line(ctx, occurrence)\n        if post_hold:\n            items.append(post_hold)\n\
-          \n    abnormal_blob = _ctx_g(ctx, \"abnormal_reason\") or _ctx_g(ctx, \"problem_desc\")\n    film_line = _d3_film_scratch_inspect_line(abnormal_blob)\n\
+          ))\n    defect_qty = _parse_qty(ctx.get(\"defect_quantity\"))\n    pkg_ctx = _package_shipment_context(ctx)\n\n\
+          \    if has_wip:\n        stop = _d3_stop_items(ctx)\n        items.extend(stop)\n        items.append(_d3_full_inspect_line(ctx,\
+          \ has_wip=True, occurrence=occurrence))\n    elif ship_qty > 0 or defect_qty > 0 or pkg_ctx.get(\"has_packages\"\
+          ):\n        items.append(_d3_full_inspect_line(ctx, has_wip=False, occurrence=occurrence))\n        post_hold =\
+          \ _d3_post_route_hold_line(ctx, occurrence)\n        if post_hold:\n            items.append(post_hold)\n\n    abnormal_blob\
+          \ = _ctx_g(ctx, \"abnormal_reason\") or _ctx_g(ctx, \"problem_desc\")\n    film_line = _d3_film_scratch_inspect_line(abnormal_blob)\n\
           \    if film_line and not any(k in i for k in (\"放大镜\", \"限度样本\", \"擦花\") for i in items):\n        items.append(film_line)\n\
           \    pad_line = _d3_pad_offset_inspect_line(abnormal_blob)\n    if pad_line and not _d3_should_skip_pad_offset_line(items,\
           \ has_wip):\n        if not any(k in i for k in (\"X-RAY\", \"AOI\", \"PAD\", \"偏位\") for i in items):\n       \
@@ -2029,39 +2354,39 @@ workflow:
           过孔\" in i or \"VIA\" in i for i in items):\n        items.append(via_line)\n    thick_line = _d3_board_thickness_line(abnormal_blob)\n\
           \    if thick_line and not any(\"板厚\" in i or \"测厚\" in i for i in items):\n        items.append(thick_line)\n\n\
           \    trace = _d3_shipment_trace_line(\n        ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty\n\
-          \    )\n    if trace:\n        items.append(trace)\n    elif ship_qty <= 0:\n        items.append(_d3_empty_shipment_line(has_wip=has_wip))\n\
-          \n    if customer:\n        items.append(f\"立即通知{customer}品质异常情况\")\n    elif items:\n        items.append(\"通知客户品质异常情况\"\
-          )\n\n    if not items:\n        isolate = _format_isolate_batch_clause(ctx, occurrence)\n        items = [\n   \
-          \         f\"{isolate}暂停该料号{occurrence}工序生产\",\n            \"对在制品及已产出产品进行100%全检\",\n            _d3_empty_shipment_line(has_wip=False),\n\
-          \            \"通知客户品质异常情况\",\n        ]\n\n    cap = MAX_D3_ITEMS if has_wip else 6\n    return {\"title\": D3_TITLE,\
-          \ \"items\": _enrich_d3_items(items[:cap], ctx)}\n\n\ndef rebuild_d2_d3_sections(\n    ctx: dict,\n    part_no:\
-          \ str,\n    abnormal_reason: str,\n    *,\n    apply_process_resolution: Callable[[dict, str], Any] | None = None,\n\
-          \    patch_d2_d3_with_process: Callable[..., Any] | None = None,\n) -> dict:\n    \"\"\"工序解析后完整重建 D2/D3。\"\"\"\n\
-          \    if apply_process_resolution:\n        apply_process_resolution(ctx, abnormal_reason)\n    problem_summary =\
-          \ _build_problem_summary(part_no, abnormal_reason, ctx)\n    ctx[\"d2_problem\"] = {\n        \"product\": f\"料号：{part_no}\"\
-          ,\n        \"phenomenon\": problem_summary,\n        \"discovery_process\": _ctx_g(ctx, \"occurrence_process\")\
-          \ or \"待确认\",\n        \"affected_qty\": _ctx_g(ctx, \"defect_quantity\") or \"见追溯报告\",\n    }\n    ctx[\"d3_containment\"\
-          ] = build_d3_containment(ctx, part_no)\n    if patch_d2_d3_with_process:\n        patch_d2_d3_with_process(ctx,\
-          \ part_no, abnormal_reason)\n    return ctx\n\n\ndef _refresh_mes_d2_d3(ctx: dict[str, Any], part_no: str, abnormal:\
-          \ str) -> None:\n    \"\"\"parse 节点 D2/D3 与 build_d4 工序解析不一致时，以规则结果为准重建或修正。\"\"\"\n    rebuild_fn = globals().get(\"\
-          rebuild_d2_d3_sections\")\n    if rebuild_fn is None:\n        patch_d2_d3_with_process(ctx, part_no, abnormal)\n\
-          \        return\n    rebuild_fn(\n        ctx,\n        part_no,\n        abnormal,\n        apply_process_resolution=apply_process_resolution,\n\
-          \        patch_d2_d3_with_process=patch_d2_d3_with_process,\n    )\n\n\ndef main(\n    mes_context: Any = None,\n\
-          \    part_no: str = \"\",\n    abnormal_reason: str = \"\",\n) -> dict[str, Any]:\n    ctx = _parse_mes_context(mes_context)\n\
-          \    if not ctx:\n        return _fail(\"mes_context 为空\")\n\n    if part_no.strip():\n        ctx.setdefault(\"\
-          part_no\", part_no.strip())\n    if abnormal_reason.strip():\n        ctx.setdefault(\"abnormal_reason\", abnormal_reason.strip())\n\
-          \n    if not _g(ctx.get(\"part_no\")):\n        return _fail(\"缺少料号 part_no\")\n    if not _g(ctx.get(\"abnormal_reason\"\
-          )) and not _g(ctx.get(\"problem_desc\")):\n        return _fail(\"缺少异常说明 abnormal_reason\")\n\n    part = _g(ctx.get(\"\
-          part_no\"))\n    abnormal = _g(ctx.get(\"abnormal_reason\")) or _g(ctx.get(\"problem_desc\"))\n    brief = build_d4_brief(ctx)\n\
-          \    _refresh_mes_d2_d3(ctx, part, abnormal)\n    skeleton = build_report_skeleton(ctx, brief)\n    d4_context =\
-          \ {**brief, \"report_skeleton\": skeleton}\n    warnings: list[str] = []\n    if not brief.get(\"matched_rule_ids\"\
-          ):\n        if brief.get(\"rules_version\") == \"fallback\":\n            warnings.append(\n                \"规则库未加载：请重新导入\
-          \ 8d_report_generator.yml，\"\n                \"或粘贴 dify/code_nodes/build_d4_context.dify.py（勿粘贴未注入的源文件）\"\n   \
-          \         )\n        else:\n            warnings.append(\"未命中专用不良规则，已使用默认4M1E模板\")\n    if _g(brief.get(\"process_chain\"\
-          , {}).get(\"occurrence\")) == \"待确认\":\n        warnings.append(\"MES 未提供发生工序，Why 分析需人工补充\")\n\n    message = \"\
-          成功\" if not warnings else \"；\".join(warnings)\n    return {\n        \"d4_context\": d4_context,\n        \"d4_context_json\"\
-          : _json_str(brief),\n        \"report_skeleton_json\": _json_str(skeleton),\n        \"message\": message,\n   \
-          \ }\n"
+          \    )\n    if trace:\n        items.append(trace)\n    elif ship_qty <= 0 and not pkg_ctx.get(\"has_packages\"\
+          ):\n        items.append(_d3_empty_shipment_line(has_wip=has_wip))\n\n    if customer:\n        items.append(f\"\
+          立即通知{customer}品质异常情况\")\n    elif items:\n        items.append(\"通知客户品质异常情况\")\n\n    if not items:\n        isolate\
+          \ = _format_isolate_batch_clause(ctx, occurrence)\n        items = [\n            f\"{isolate}暂停该料号{occurrence}工序生产\"\
+          ,\n            \"对在制品及已产出产品进行100%全检\",\n            _d3_empty_shipment_line(has_wip=False),\n            \"通知客户品质异常情况\"\
+          ,\n        ]\n\n    cap = MAX_D3_ITEMS if has_wip else 6\n    return {\"title\": D3_TITLE, \"items\": _enrich_d3_items(items[:cap],\
+          \ ctx)}\n\n\ndef rebuild_d2_d3_sections(\n    ctx: dict,\n    part_no: str,\n    abnormal_reason: str,\n    *,\n\
+          \    apply_process_resolution: Callable[[dict, str], Any] | None = None,\n    patch_d2_d3_with_process: Callable[...,\
+          \ Any] | None = None,\n) -> dict:\n    \"\"\"工序解析后完整重建 D2/D3。\"\"\"\n    if apply_process_resolution:\n        apply_process_resolution(ctx,\
+          \ abnormal_reason)\n    problem_summary = _build_problem_summary(part_no, abnormal_reason, ctx)\n    ctx[\"d2_problem\"\
+          ] = {\n        \"product\": f\"料号：{part_no}\",\n        \"phenomenon\": problem_summary,\n        \"discovery_process\"\
+          : _ctx_g(ctx, \"occurrence_process\") or \"待确认\",\n        \"affected_qty\": _ctx_g(ctx, \"defect_quantity\") or\
+          \ \"见追溯报告\",\n    }\n    ctx[\"d3_containment\"] = build_d3_containment(ctx, part_no)\n    if patch_d2_d3_with_process:\n\
+          \        patch_d2_d3_with_process(ctx, part_no, abnormal_reason)\n    return ctx\n\n\ndef _refresh_mes_d2_d3(ctx:\
+          \ dict[str, Any], part_no: str, abnormal: str) -> None:\n    \"\"\"parse 节点 D2/D3 与 build_d4 工序解析不一致时，以规则结果为准重建或修正。\"\
+          \"\"\n    rebuild_fn = globals().get(\"rebuild_d2_d3_sections\")\n    if rebuild_fn is None:\n        patch_d2_d3_with_process(ctx,\
+          \ part_no, abnormal)\n        return\n    rebuild_fn(\n        ctx,\n        part_no,\n        abnormal,\n     \
+          \   apply_process_resolution=apply_process_resolution,\n        patch_d2_d3_with_process=patch_d2_d3_with_process,\n\
+          \    )\n\n\ndef main(\n    mes_context: Any = None,\n    part_no: str = \"\",\n    abnormal_reason: str = \"\",\n\
+          ) -> dict[str, Any]:\n    ctx = _parse_mes_context(mes_context)\n    if not ctx:\n        return _fail(\"mes_context\
+          \ 为空\")\n\n    if part_no.strip():\n        ctx.setdefault(\"part_no\", part_no.strip())\n    if abnormal_reason.strip():\n\
+          \        ctx.setdefault(\"abnormal_reason\", abnormal_reason.strip())\n\n    if not _g(ctx.get(\"part_no\")):\n\
+          \        return _fail(\"缺少料号 part_no\")\n    if not _g(ctx.get(\"abnormal_reason\")) and not _g(ctx.get(\"problem_desc\"\
+          )):\n        return _fail(\"缺少异常说明 abnormal_reason\")\n\n    part = _g(ctx.get(\"part_no\"))\n    abnormal = _g(ctx.get(\"\
+          abnormal_reason\")) or _g(ctx.get(\"problem_desc\"))\n    brief = build_d4_brief(ctx)\n    _refresh_mes_d2_d3(ctx,\
+          \ part, abnormal)\n    skeleton = build_report_skeleton(ctx, brief)\n    d4_context = {**brief, \"report_skeleton\"\
+          : skeleton}\n    warnings: list[str] = []\n    if not brief.get(\"matched_rule_ids\"):\n        if brief.get(\"\
+          rules_version\") == \"fallback\":\n            warnings.append(\n                \"规则库未加载：请重新导入 8d_report_generator.yml，\"\
+          \n                \"或粘贴 dify/code_nodes/build_d4_context.dify.py（勿粘贴未注入的源文件）\"\n            )\n        else:\n \
+          \           warnings.append(\"未命中专用不良规则，已使用默认4M1E模板\")\n    if _g(brief.get(\"process_chain\", {}).get(\"occurrence\"\
+          )) == \"待确认\":\n        warnings.append(\"MES 未提供发生工序，Why 分析需人工补充\")\n\n    message = \"成功\" if not warnings else\
+          \ \"；\".join(warnings)\n    return {\n        \"d4_context\": d4_context,\n        \"d4_context_json\": _json_str(brief),\n\
+          \        \"report_skeleton_json\": _json_str(skeleton),\n        \"message\": message,\n    }\n"
         code_language: python3
         outputs:
           d4_context:
@@ -2158,7 +2483,9 @@ workflow:
           \ **在骨架基础上润色**，不是从零撰写。\n\n## 用户输入\n- part_no：{part_no}\n- abnormal_reason：{abnormal_reason}\n\n## MES 上下文（D1/D2/D3\
           \ 权威来源，须原样写入输出）\n{mes_context_json}\n\n## D4 分析 brief（规则匹配参考，勿脱离此域）\n{d4_context_json}\n\n## 8D 报告骨架（**必须以此为结构基准**）\n\
           {report_skeleton_json}\n\n---\n\n## 润色规则（必须遵守）\n\n### 分工（第 1 轮）\n- **d1 / d2 / d3**：**原样复制 mes_context**（条数、工序、责任人一致；仅可微调语序）\n\
-          - **d4**：润色现象与 why 正文；保留【维度】与证据标注\n- **d5–d8**：与 report_skeleton 一致\n\n### D3 分条（mes 有几条写几条，禁止合并）\n- 【后道】与【前道】**分开**：AOI=后道，压合=前道；**禁止**「【压合、AOI·后道】」\n\
+          - **d4**：润色现象与 why 正文；保留【维度】与证据标注（见下「D4 润色」）\n- **d5–d8**：与 report_skeleton 一致\n\n### D4 润色（含 MES 批次证据）\n- 若 `d4_context_json.mes_batch_evidence.has_data`\
+          \ 为 true：**L2 证据标注须引用 `ws_params_text`**（如 `[MES:上压力=3，下压力=1，…]`），正文须写「已核对 MES 报工参数」\n- 有批次证据时 **禁止** L2 仍用泛化 `[待现场确认:工艺参数/点检]`\
+          \ 替代具体参数\n- L1 保留 `[MES:异常关键词]`；L4 保留 `[规则:…]`\n\n### D3 分条（mes 有几条写几条，禁止合并）\n- 【后道】与【前道】**分开**：AOI=后道，压合=前道；**禁止**「【压合、AOI·后道】」\n\
           - 前道：「问题未处理好前，冻结 XX 在制，禁止流入阻焊及后道（不是 XX 工序的品质问题）」\n- 禁止「已过待确认」——用真实工序名（如已过阻焊）\n- 100% 不良时 D4/D5/D6 禁止写「低不良率」\n\n\
           ### 禁止\n- 删减/合并 mes_context 的 D3 条目\n- 改变 why_chain 层数（必须 4 层）\n- 编造 MES 未提供的数据；禁止 Markdown，仅 JSON\n\n---\n\n输出\
           \ JSON，键名固定：\n`d1_team`, `d2_problem`, `d3_containment`, `d4_root_cause`, `d5_corrective`, `d6_verification`, `d7_prevention`,\
@@ -2444,38 +2771,75 @@ workflow:
           \ x) for x in out):\n            out.append(candidate)\n\n    process = _as_str((d4_ctx.get(\"process_chain\") or\
           \ {}).get(\"occurrence\"))\n    if process and process not in _LOW_QUALITY_TEXT:\n        generic = f\"调取{process}工序当班工艺参数与设备点检记录\"\
           \n        if not any(_pending_text_similar(generic, x) for x in out):\n            out.append(generic)\n\n    return\
-          \ out[:6]\n\n\ndef _assign_middle_evidence_tags(\n    middle_count: int,\n    pending: list[str],\n) -> list[str]:\n\
-          \    \"\"\"为 L2…L(n-1) 分配互不相似的 [待现场确认:…] 标注。\"\"\"\n    tags: list[str] = []\n    cursor = 0\n    for _ in range(middle_count):\n\
-          \        tag = \"\"\n        while cursor < len(pending):\n            pick = pending[cursor]\n            cursor\
-          \ += 1\n            candidate = _canonical_evidence_tag(\"待现场确认\", pick[:40])\n            if not any(_pending_tag_similar(candidate,\
-          \ prev) for prev in tags):\n                tag = candidate\n                break\n        if not tag:\n      \
-          \      tag = _canonical_evidence_tag(\"待现场确认\", f\"第{len(tags) + 1}项工艺核查\")\n        tags.append(tag)\n    return\
-          \ tags\n\n\ndef _extract_trailing_evidence_tag(text: str) -> str:\n    matches = list(_EVIDENCE_TAG_ANY_RE.finditer(_as_str(text)))\n\
-          \    if not matches:\n        return \"\"\n    inner = matches[-1].group(0)[1:-1]\n    if \":\" not in inner:\n\
-          \        return \"\"\n    kind, detail = inner.split(\":\", 1)\n    return _canonical_evidence_tag(kind, detail)\n\
-          \n\ndef _mes_evidence_label(mes_ctx: dict[str, Any]) -> str:\n    \"\"\"L1 标注：优先用用户异常说明短词，如「钉床压伤」。\"\"\"\n    abnormal\
-          \ = _as_str(mes_ctx.get(\"abnormal_reason\") or mes_ctx.get(\"problem_desc\"))\n    if not abnormal:\n        proc\
-          \ = _as_str(\n            (mes_ctx.get(\"d2_problem\") or {}).get(\"discovery_process\")\n            if isinstance(mes_ctx.get(\"\
-          d2_problem\"), dict)\n            else mes_ctx.get(\"occurrence_process\")\n        )\n        return f\"{proc}工序异常\"\
-          \ if proc and proc not in _LOW_QUALITY_TEXT else \"客诉描述\"\n    if len(abnormal) <= 16:\n        return abnormal\n\
-          \    for kw in (\"钉床压伤\", \"PAD偏移\", \"阻焊不良\", \"压伤\", \"钉床\", \"偏移\"):\n        if kw in abnormal:\n          \
-          \  return kw\n    return abnormal[:16] + (\"…\" if len(abnormal) > 16 else \"\")\n\n\ndef _rule_evidence_label(d4_ctx:\
-          \ dict[str, Any], mes_ctx: dict[str, Any]) -> str:\n    \"\"\"最后一层标注：如「钉床压伤+阻焊」，与规则库 why_seed 写法一致。\"\"\"\n    abnormal\
-          \ = _mes_evidence_label(mes_ctx)\n    process = _as_str(\n        (mes_ctx.get(\"d2_problem\") or {}).get(\"discovery_process\"\
-          )\n        if isinstance(mes_ctx.get(\"d2_problem\"), dict)\n        else \"\"\n    )\n    if not process or process\
-          \ in _LOW_QUALITY_TEXT:\n        process = _as_str((d4_ctx.get(\"process_chain\") or {}).get(\"occurrence\"))\n\
-          \    if abnormal and process and process not in _LOW_QUALITY_TEXT:\n        if process in abnormal:\n          \
-          \  return abnormal\n        return f\"{abnormal}+{process}\"\n    if abnormal:\n        return abnormal\n    rules\
-          \ = d4_ctx.get(\"matched_rule_ids\")\n    if isinstance(rules, list) and rules:\n        return _as_str(rules[0])\n\
-          \    return \"Control Plan/SOP\"\n\n\ndef _infer_d4_evidence_tag(\n    idx: int,\n    total: int,\n    answer: str,\n\
-          \    d4_ctx: dict[str, Any],\n    mes_ctx: dict[str, Any],\n    pending: list[str],\n    *,\n    middle_tags: list[str]\
-          \ | None = None,\n) -> str:\n    if idx == total - 1:\n        return _canonical_evidence_tag(\"规则\", _rule_evidence_label(d4_ctx,\
-          \ mes_ctx))\n\n    if idx == 0:\n        return _canonical_evidence_tag(\"MES\", _mes_evidence_label(mes_ctx))\n\
-          \n    if middle_tags is not None:\n        mid_idx = idx - 1\n        if 0 <= mid_idx < len(middle_tags):\n    \
-          \        return middle_tags[mid_idx]\n\n    if pending and idx - 1 < len(pending):\n        pick = pending[idx -\
-          \ 1]\n    elif pending:\n        pick = pending[-1]\n    else:\n        pick = \"工艺参数与点检记录\"\n    return _canonical_evidence_tag(\"\
-          待现场确认\", pick[:40])\n\n\ndef _strip_m1e_prefix(text: str) -> str:\n    return _M1E_PREFIX_RE.sub(\"\", _as_str(text)).lstrip()\n\
-          \n\ndef _high_four_m1e_dims(d4_ctx: dict[str, Any]) -> list[str]:\n    dims: list[str] = []\n    for row in d4_ctx.get(\"\
+          \ out[:6]\n\n\ndef _is_mes_verified_pending(text: str) -> bool:\n    return _as_str(text).startswith(\"已核对MES\"\
+          )\n\n\ndef _pending_for_field_tags(pending: list[str]) -> list[str]:\n    \"\"\"已核对 MES 事实只进正文/pending 列表，不再包进 [待现场确认:…]。\"\
+          \"\"\n    return [p for p in pending if not _is_mes_verified_pending(p)]\n\n\ndef _compact_param_value_l2(val: str,\
+          \ max_len: int = 18) -> str:\n    s = (val or \"\").strip()\n    if len(s) <= max_len:\n        return s\n    return\
+          \ s[: max_len - 1] + \"…\"\n\n\ndef _compact_ws_params_for_l2(params: list[dict], abnormal_reason: str = \"\") ->\
+          \ str:\n    priority = (\"上压力\", \"下压力\", \"压力\", \"PIN\", \"钉床\", \"对位\", \"平整\", \"治具\", \"显影\")\n    skip = (\"\
+          油墨\", \"批号\", \"颜色\", \"备注\")\n    scored: list[tuple[int, str]] = []\n    for p in params:\n        if not isinstance(p,\
+          \ dict):\n            continue\n        name = _as_str(p.get(\"param_name\"))\n        val = _as_str(p.get(\"param_value\"\
+          ))\n        if not name or not val:\n            continue\n        score = 0\n        for i, kw in enumerate(priority):\n\
+          \            if kw in name:\n                score += 200 - i * 10\n        for kw in (\"钉床\", \"压伤\", \"压力\", \"\
+          PIN\"):\n            if kw in abnormal_reason and kw in name:\n                score += 40\n        if any(s in\
+          \ name for s in skip):\n            score -= 80\n        scored.append((score, f\"{name}={_compact_param_value_l2(val)}\"\
+          ))\n    if not scored:\n        return \"\"\n    scored.sort(key=lambda x: x[0], reverse=True)\n    picked: list[str]\
+          \ = []\n    seen: set[str] = set()\n    for score, part in scored:\n        if score < 0:\n            continue\n\
+          \        name = part.split(\"=\", 1)[0]\n        if name in seen:\n            continue\n        seen.add(name)\n\
+          \        picked.append(part)\n        if len(picked) >= 4:\n            break\n    if not picked:\n        picked\
+          \ = [p for _, p in scored[:4]]\n    text = \"，\".join(picked)\n    return text[:68] + \"…\" if len(text) > 68 else\
+          \ text\n\n\ndef _mes_batch_l2_tag(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:\n    \"\"\"L2 用精简版报工参数（优先\
+          \ ws_params_text_l2）。\"\"\"\n    abnormal = _as_str(mes_ctx.get(\"abnormal_reason\") or mes_ctx.get(\"problem_desc\"\
+          ))\n    ev = d4_ctx.get(\"mes_batch_evidence\")\n    if isinstance(ev, dict) and ev.get(\"has_data\"):\n       \
+          \ params = _as_str(ev.get(\"ws_params_text_l2\") or ev.get(\"ws_params_text\"))\n        eq = _as_str(ev.get(\"\
+          equipment_l2\"))\n        if params:\n            if eq and len(params) + len(eq) + 1 <= 68:\n                return\
+          \ _canonical_evidence_tag(\"MES\", f\"{params}@{eq}\"[:72])\n            return _canonical_evidence_tag(\"MES\"\
+          , params[:72])\n        ws = _as_str(ev.get(\"ws_log_summary_l2\") or ev.get(\"ws_log_summary\"))\n        if ws:\n\
+          \            return _canonical_evidence_tag(\"MES\", ws[:48])\n    batch = mes_ctx.get(\"batch_trace\") if isinstance(mes_ctx.get(\"\
+          batch_trace\"), dict) else {}\n    if batch.get(\"has_data\"):\n        compact = _compact_ws_params_for_l2(\n \
+          \           [p for p in (batch.get(\"ws_params_at_occurrence\") or []) if isinstance(p, dict)],\n            abnormal,\n\
+          \        )\n        if compact:\n            return _canonical_evidence_tag(\"MES\", compact[:72])\n    return \"\
+          \"\n\n\ndef _mes_batch_ipqc_l3_tag(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:\n    ev = d4_ctx.get(\"\
+          mes_batch_evidence\")\n    if isinstance(ev, dict) and ev.get(\"ipqc_l3_tag\"):\n        raw = _as_str(ev.get(\"\
+          ipqc_l3_tag\"))\n        if raw.startswith(\"[\") and raw.endswith(\"]\"):\n            inner = raw[1:-1]\n    \
+          \        if \":\" in inner:\n                kind, detail = inner.split(\":\", 1)\n                return _canonical_evidence_tag(kind,\
+          \ detail)\n        return raw\n    fn = globals().get(\"mes_ipqc_l3_tag\")\n    batch = mes_ctx.get(\"batch_trace\"\
+          ) if isinstance(mes_ctx.get(\"batch_trace\"), dict) else {}\n    if callable(fn) and batch.get(\"has_data\"):\n\
+          \        raw = _as_str(fn(batch))\n        if raw.startswith(\"[\") and raw.endswith(\"]\"):\n            inner\
+          \ = raw[1:-1]\n            if \":\" in inner:\n                kind, detail = inner.split(\":\", 1)\n          \
+          \      return _canonical_evidence_tag(kind, detail)\n        return raw\n    return \"\"\n\n\ndef _assign_middle_evidence_tags(\n\
+          \    middle_count: int,\n    pending: list[str],\n) -> list[str]:\n    \"\"\"为 L2…L(n-1) 分配互不相似的 [待现场确认:…] 标注。\"\
+          \"\"\n    tags: list[str] = []\n    cursor = 0\n    for _ in range(middle_count):\n        tag = \"\"\n        while\
+          \ cursor < len(pending):\n            pick = pending[cursor]\n            cursor += 1\n            candidate = _canonical_evidence_tag(\"\
+          待现场确认\", pick[:40])\n            if not any(_pending_tag_similar(candidate, prev) for prev in tags):\n         \
+          \       tag = candidate\n                break\n        if not tag:\n            tag = _canonical_evidence_tag(\"\
+          待现场确认\", f\"第{len(tags) + 1}项工艺核查\")\n        tags.append(tag)\n    return tags\n\n\ndef _extract_trailing_evidence_tag(text:\
+          \ str) -> str:\n    matches = list(_EVIDENCE_TAG_ANY_RE.finditer(_as_str(text)))\n    if not matches:\n        return\
+          \ \"\"\n    inner = matches[-1].group(0)[1:-1]\n    if \":\" not in inner:\n        return \"\"\n    kind, detail\
+          \ = inner.split(\":\", 1)\n    return _canonical_evidence_tag(kind, detail)\n\n\ndef _mes_evidence_label(mes_ctx:\
+          \ dict[str, Any]) -> str:\n    \"\"\"L1 标注：优先用用户异常说明短词，如「钉床压伤」。\"\"\"\n    abnormal = _as_str(mes_ctx.get(\"abnormal_reason\"\
+          ) or mes_ctx.get(\"problem_desc\"))\n    if not abnormal:\n        proc = _as_str(\n            (mes_ctx.get(\"\
+          d2_problem\") or {}).get(\"discovery_process\")\n            if isinstance(mes_ctx.get(\"d2_problem\"), dict)\n\
+          \            else mes_ctx.get(\"occurrence_process\")\n        )\n        return f\"{proc}工序异常\" if proc and proc\
+          \ not in _LOW_QUALITY_TEXT else \"客诉描述\"\n    if len(abnormal) <= 16:\n        return abnormal\n    for kw in (\"\
+          钉床压伤\", \"PAD偏移\", \"阻焊不良\", \"压伤\", \"钉床\", \"偏移\"):\n        if kw in abnormal:\n            return kw\n    return\
+          \ abnormal[:16] + (\"…\" if len(abnormal) > 16 else \"\")\n\n\ndef _rule_evidence_label(d4_ctx: dict[str, Any],\
+          \ mes_ctx: dict[str, Any]) -> str:\n    \"\"\"最后一层标注：如「钉床压伤+阻焊」，与规则库 why_seed 写法一致。\"\"\"\n    abnormal = _mes_evidence_label(mes_ctx)\n\
+          \    process = _as_str(\n        (mes_ctx.get(\"d2_problem\") or {}).get(\"discovery_process\")\n        if isinstance(mes_ctx.get(\"\
+          d2_problem\"), dict)\n        else \"\"\n    )\n    if not process or process in _LOW_QUALITY_TEXT:\n        process\
+          \ = _as_str((d4_ctx.get(\"process_chain\") or {}).get(\"occurrence\"))\n    if abnormal and process and process\
+          \ not in _LOW_QUALITY_TEXT:\n        if process in abnormal:\n            return abnormal\n        return f\"{abnormal}+{process}\"\
+          \n    if abnormal:\n        return abnormal\n    rules = d4_ctx.get(\"matched_rule_ids\")\n    if isinstance(rules,\
+          \ list) and rules:\n        return _as_str(rules[0])\n    return \"Control Plan/SOP\"\n\n\ndef _infer_d4_evidence_tag(\n\
+          \    idx: int,\n    total: int,\n    answer: str,\n    d4_ctx: dict[str, Any],\n    mes_ctx: dict[str, Any],\n \
+          \   pending: list[str],\n    *,\n    middle_tags: list[str] | None = None,\n) -> str:\n    if idx == total - 1:\n\
+          \        return _canonical_evidence_tag(\"规则\", _rule_evidence_label(d4_ctx, mes_ctx))\n\n    if idx == 0:\n   \
+          \     return _canonical_evidence_tag(\"MES\", _mes_evidence_label(mes_ctx))\n\n    if middle_tags is not None:\n\
+          \        mid_idx = idx - 1\n        if 0 <= mid_idx < len(middle_tags):\n            return middle_tags[mid_idx]\n\
+          \n    if pending and idx - 1 < len(pending):\n        pick = pending[idx - 1]\n    elif pending:\n        pick =\
+          \ pending[-1]\n    else:\n        pick = \"工艺参数与点检记录\"\n    return _canonical_evidence_tag(\"待现场确认\", pick[:40])\n\
+          \n\ndef _strip_m1e_prefix(text: str) -> str:\n    return _M1E_PREFIX_RE.sub(\"\", _as_str(text)).lstrip()\n\n\n\
+          def _high_four_m1e_dims(d4_ctx: dict[str, Any]) -> list[str]:\n    dims: list[str] = []\n    for row in d4_ctx.get(\"\
           four_m1e\") or []:\n        if not isinstance(row, dict) or _as_str(row.get(\"relevance\")) != \"高\":\n        \
           \    continue\n        dim = _as_str(row.get(\"dim\"))\n        if dim in _M1E_DIMS and dim not in dims:\n     \
           \       dims.append(dim)\n    return dims\n\n\ndef _infer_m1e_dim(\n    idx: int,\n    total: int,\n    body: str,\n\
@@ -2614,22 +2978,25 @@ workflow:
           : \" \".join(parts).strip()[:500]})\n    return out\n\n\ndef _ensure_d4_evidence_tags(\n    why_chain: list[dict[str,\
           \ str]],\n    d4_ctx: dict[str, Any],\n    mes_ctx: dict[str, Any],\n) -> list[dict[str, str]]:\n    \"\"\"统一 D4\
           \ answer 末尾证据标注；中间层强制按 pending 分配，避免同义重复。\"\"\"\n    if not why_chain:\n        return why_chain\n    pending =\
-          \ _distinct_pending_list(_pending_list(d4_ctx), d4_ctx)\n    total = len(why_chain)\n    middle_count = max(0, total\
-          \ - 2)\n    middle_tags = _assign_middle_evidence_tags(middle_count, pending)\n    out: list[dict[str, str]] = []\n\
-          \    mid_ptr = 0\n    for idx, step in enumerate(why_chain):\n        why = _as_str(step.get(\"why\"), limit=200)\n\
-          \        answer = _as_str(step.get(\"answer\"), limit=500)\n        _, body, _ = _parse_d4_answer_parts(answer)\n\
-          \        if idx == 0:\n            tag = _infer_d4_evidence_tag(idx, total, body, d4_ctx, mes_ctx, pending)\n  \
-          \      elif idx == total - 1:\n            tag = _infer_d4_evidence_tag(idx, total, body, d4_ctx, mes_ctx, pending)\n\
-          \        else:\n            tag = middle_tags[mid_ptr]\n            mid_ptr += 1\n        out.append({\"why\": why\
-          \ or f\"为什么（第{idx + 1}层）?\", \"answer\": f\"{body} {tag}\".strip()[:500]})\n    return out\n\n\ndef _usable_list_items(items:\
-          \ list[str], min_len: int = 8) -> list[str]:\n    return [i for i in _clean_placeholder_list(items) if _is_substantive(i,\
-          \ min_len=min_len)]\n\n\ndef _list_needs_fallback(items: list[str], min_count: int = MIN_LIST_ITEMS, min_len: int\
-          \ = 8) -> bool:\n    good = _usable_list_items(items, min_len=min_len)\n    return len(good) < min_count\n\n\ndef\
-          \ _dedupe_preserve(items: list[str]) -> list[str]:\n    seen: set[str] = set()\n    out: list[str] = []\n    for\
-          \ item in items:\n        key = item.strip()\n        if key and key not in seen:\n            seen.add(key)\n \
-          \           out.append(key)\n    return out\n\n\ndef _root_causes_from_why(why_chain: Any) -> list[str]:\n    causes:\
-          \ list[str] = []\n    if not isinstance(why_chain, list):\n        return causes\n    for step in reversed(why_chain):\n\
-          \        if not isinstance(step, dict):\n            continue\n        ans = _strip_m1e_prefix(_strip_evidence_tags(_as_str(step.get(\"\
+          \ _distinct_pending_list(_pending_list(d4_ctx), d4_ctx)\n    pending_for_tags = _pending_for_field_tags(pending)\n\
+          \    total = len(why_chain)\n    middle_count = max(0, total - 2)\n    middle_tags = _assign_middle_evidence_tags(middle_count,\
+          \ pending_for_tags)\n    mes_l2 = _mes_batch_l2_tag(d4_ctx, mes_ctx)\n    mes_ipqc_l3 = _mes_batch_ipqc_l3_tag(d4_ctx,\
+          \ mes_ctx)\n    if mes_l2 and middle_count >= 1:\n        middle_tags[0] = mes_l2\n    if mes_ipqc_l3 and middle_count\
+          \ >= 2:\n        middle_tags[1] = mes_ipqc_l3\n    out: list[dict[str, str]] = []\n    mid_ptr = 0\n    for idx,\
+          \ step in enumerate(why_chain):\n        why = _as_str(step.get(\"why\"), limit=200)\n        answer = _as_str(step.get(\"\
+          answer\"), limit=500)\n        _, body, _ = _parse_d4_answer_parts(answer)\n        if idx == 0:\n            tag\
+          \ = _infer_d4_evidence_tag(idx, total, body, d4_ctx, mes_ctx, pending)\n        elif idx == total - 1:\n       \
+          \     tag = _infer_d4_evidence_tag(idx, total, body, d4_ctx, mes_ctx, pending)\n        else:\n            tag =\
+          \ middle_tags[mid_ptr]\n            mid_ptr += 1\n        out.append({\"why\": why or f\"为什么（第{idx + 1}层）?\", \"\
+          answer\": f\"{body} {tag}\".strip()[:500]})\n    return out\n\n\ndef _usable_list_items(items: list[str], min_len:\
+          \ int = 8) -> list[str]:\n    return [i for i in _clean_placeholder_list(items) if _is_substantive(i, min_len=min_len)]\n\
+          \n\ndef _list_needs_fallback(items: list[str], min_count: int = MIN_LIST_ITEMS, min_len: int = 8) -> bool:\n   \
+          \ good = _usable_list_items(items, min_len=min_len)\n    return len(good) < min_count\n\n\ndef _dedupe_preserve(items:\
+          \ list[str]) -> list[str]:\n    seen: set[str] = set()\n    out: list[str] = []\n    for item in items:\n      \
+          \  key = item.strip()\n        if key and key not in seen:\n            seen.add(key)\n            out.append(key)\n\
+          \    return out\n\n\ndef _root_causes_from_why(why_chain: Any) -> list[str]:\n    causes: list[str] = []\n    if\
+          \ not isinstance(why_chain, list):\n        return causes\n    for step in reversed(why_chain):\n        if not\
+          \ isinstance(step, dict):\n            continue\n        ans = _strip_m1e_prefix(_strip_evidence_tags(_as_str(step.get(\"\
           answer\"))))\n        if _is_substantive(ans, min_len=10):\n            causes.append(ans[:120])\n    return _dedupe_preserve(causes)[:3]\n\
           \n\ndef _pending_list(d4_ctx: dict[str, Any]) -> list[str]:\n    pending = d4_ctx.get(\"pending_verification\")\n\
           \    return [\n        str(x).strip()\n        for x in (pending if isinstance(pending, list) else [])\n       \

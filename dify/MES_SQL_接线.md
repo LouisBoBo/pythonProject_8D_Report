@@ -5,26 +5,95 @@
 
 ---
 
-## 链路
+## 链路（含批次追溯 SQL#2）
 
 ```text
 开始 (part_no, abnormal_reason)
   → compose_mes_sql          生成 sql_one_shot
-  → rookie_excute_sql ×1     执行 SQL（连 MES 库）
-  → assemble_mes_bundle      插件输出 → bundle_body
-  → parse_data_bundle        D1/D2/D3
-  → build_d4_context → Loop …
+  → rookie_excute_sql ×1     SQL#1（客诉/WIP/D1…）
+  → compose_batch_trace_sql  取 occurrence_lot，输出 needs_batch_trace
+  → IF needs_batch_trace 包含 true
+        ├─ true  → rookie_excute_sql ×2  → 变量聚合器 ←┐
+        └─ false ─────────────────────────→ 变量聚合器 ←┘（绑 empty_batch_trace）
+  → assemble_mes_bundle      batch_trace_result ← 仅绑聚合器
+  → parse_data_bundle → build_d4_context → Loop …
 ```
 
 ```mermaid
-flowchart LR
-  S[开始] --> C[compose_mes_sql]
-  C --> SQL[rookie_excute_sql]
-  SQL --> A[assemble_mes_bundle]
-  A --> P[parse_data_bundle]
-  P --> D4[build_d4_context]
-  D4 --> L[Loop …]
+flowchart TB
+  S[开始] --> C1[compose_mes_sql]
+  C1 --> SQL1[SQL#1]
+  SQL1 --> C2[compose_batch_trace_sql]
+  C2 --> IF{needs_batch_trace}
+  IF -->|true| SQL2[SQL#2]
+  SQL2 --> AGG[变量聚合 batch_trace_result]
+  IF -->|false| AGG
+  C2 -.->|empty_batch_trace| AGG
+  SQL1 --> ASM[assemble_mes_bundle]
+  AGG --> ASM
+  ASM --> P[parse_data_bundle]
 ```
+
+---
+
+## IF 的 ELSE：空占位怎么接（逐步操作）
+
+Dify **不允许** `assemble.batch_trace_result` 同时绑 SQL#2 和「不绑」。  
+做法：在 IF 和 assemble 之间加 **变量聚合（Variable Aggregator）**，两路各贡献一个值，assemble **只绑聚合器**。
+
+### 第 1 步：确认节点顺序
+
+```text
+SQL#1 → compose_batch_trace_sql → IF → … → assemble
+```
+
+`compose_batch_trace_sql` 在 IF **之前**，true/false 都会先跑完 compose。
+
+### 第 2 步：拖一个「变量聚合」节点
+
+放在 IF 与 assemble 之间，新增聚合变量名例如：`batch_trace_result`（与 assemble 入参同名即可）。
+
+### 第 3 步：连两根线进聚合器
+
+| 从哪连 | 连到聚合器 |
+|--------|------------|
+| IF 的 **IF（true）** 出口 → SQL#2 → 聚合器 | 第 1 组输入 |
+| IF 的 **ELSE（false）** 出口 → 聚合器 | 第 2 组输入（**不用再加节点**） |
+
+false 路 **不需要** 再建代码节点；ELSE 线直接接到聚合器即可。
+
+### 第 4 步：聚合器里各绑什么
+
+**第 1 组（true 路，走过 SQL#2 时）：**
+
+- 变量：`batch_trace_result`
+- 值：`rookie_excute_sql (2)` 的**整段输出**（与原来绑 assemble 的一样）
+
+**第 2 组（false 路，跳过 SQL#2 时）：**
+
+- 变量：同名 `batch_trace_result`
+- 值：`compose_batch_trace_sql` → **`empty_batch_trace`**
+
+`empty_batch_trace` 在代码里恒为 `"[]"`，表示「没有批次明细」；assemble 收到后会当空结果处理，不会报错。
+
+> 变量选择器里选 compose 的 `empty_batch_trace` 即可——compose 在 IF 前已执行，false 分支也能选到。
+
+### 第 5 步：assemble 只绑一处
+
+| assemble 入参 | 绑定来源 |
+|---------------|----------|
+| `sql_one_shot_result` | SQL#1 整段输出（不变） |
+| `batch_trace_result` | **变量聚合器** → `batch_trace_result` |
+| `part_no` / `abnormal_reason` | 开始 |
+
+**不要再**把 `batch_trace_result` 直接绑 SQL#2。
+
+### 跑通后怎么判断
+
+| 场景 | compose.message | 聚合器实际取值 | assemble.message |
+|------|-----------------|----------------|------------------|
+| 有 lot（#9） | 成功 | SQL#2 结果 | 成功 |
+| 无 lot | 主客诉无 occurrence_lot… | `[]` | 成功（或警告无明细） |
 
 ---
 
@@ -80,7 +149,8 @@ flowchart LR
 |------|------|
 | part_no | 开始.part_no |
 | abnormal_reason | 开始.abnormal_reason |
-| **sql_one_shot_result** | SQL 插件**整段输出** |
+| **sql_one_shot_result** | SQL 插件 **#1** 整段输出 |
+| **batch_trace_result** | **变量聚合器**.batch_trace_result（见上文） |
 
 | 出参 | 下游 |
 |------|------|

@@ -56,9 +56,28 @@
 
 | 出参 | 类型 | 说明 |
 |------|------|------|
-| **sql_one_shot** | string | 绑 rookie_excute_sql |
+| **sql_one_shot** | string | 绑 rookie_excute_sql #1 |
 | sql_list | array | 多条 SQL 备用 |
+| sql_list_json | string | sql_list 的 JSON |
 | message | string | 成功 / 失败 |
+
+## 0a. 生成批次追溯 SQL — `compose_batch_trace_sql.py` ★
+
+接 SQL 插件 #1 之后；无批次时 `needs_batch_trace=false`，跳过 SQL #2。
+
+| 入参 | 类型 | 必填 | 绑定 |
+|------|------|------|------|
+| abnormal_reason | string | 是 | 开始.abnormal_reason |
+| sql_one_shot_result | string/object | 是 | SQL 插件 #1 整段输出 |
+
+| 出参 | 类型 | 说明 |
+|------|------|------|
+| **sql_batch_trace** | string | 绑 rookie_excute_sql #2（仅 IF true 路） |
+| **needs_batch_trace** | string | `"true"` / `"false"`，IF 条件 |
+| **empty_batch_trace** | string | 恒 `"[]"`；IF **ELSE** → 变量聚合器 |
+| message | string | 成功 / 跳过原因 |
+
+IF 两路汇合见 [`../MES_SQL_接线.md`](../MES_SQL_接线.md)「变量聚合器」一节。
 
 ---
 

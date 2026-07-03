@@ -35,6 +35,7 @@ RESOLVE_PROCESS_CODE = (ROOT / "dify/code_nodes/resolve_process.py").read_text(e
 BUILD_D4_CODE = (ROOT / "dify/code_nodes/build_d4_context.py").read_text(encoding="utf-8")
 PARSE_CODE = (ROOT / "dify/code_nodes/parse_8d_json.py").read_text(encoding="utf-8")
 D3_CONTAINMENT_CODE = (ROOT / "dify/code_nodes/d3_containment_builder.py").read_text(encoding="utf-8")
+MES_BATCH_TRACE_CODE = (ROOT / "dify/code_nodes/mes_batch_trace.py").read_text(encoding="utf-8")
 PARSE_EVAL_CODE = (ROOT / "dify/code_nodes/parse_evaluation_json.py").read_text(encoding="utf-8")
 COMPOSE_PROMPT_CODE = (ROOT / "dify/code_nodes/compose_llm_prompt.py").read_text(encoding="utf-8")
 PREP_REVISION_CODE = (ROOT / "dify/code_nodes/prepare_revision_brief.py").read_text(encoding="utf-8")
@@ -498,6 +499,7 @@ def _validate_parse_8d_paste_py(path: Path) -> None:
 def _compose_parse_bundle_code(*, keep_docstring: bool = False) -> str:
     body = PARSE_BUNDLE_CODE if keep_docstring else _strip_module_docstring(PARSE_BUNDLE_CODE)
     body = _merge_resolve_process(body)
+    body = _merge_mes_batch_trace(body, insert_marker="def _parse_json")
     return _merge_d3_containment_builder(body, insert_marker="def _parse_json")
 
 
@@ -523,8 +525,41 @@ def _inject_embedded_rules(py_source: str) -> str:
     return py_source.replace(marker, f"_EMBEDDED_RULES_PACK: dict[str, Any] | None = {pack_literal}", 1)
 
 
+def _inline_mes_batch_trace_body() -> str:
+    body = _strip_module_docstring(MES_BATCH_TRACE_CODE)
+    lines: list[str] = []
+    for line in body.splitlines():
+        if line.startswith("from __future__"):
+            continue
+        if line.strip() == "from typing import Any":
+            continue
+        lines.append(line)
+    while lines and lines[0].strip() == "":
+        lines = lines[1:]
+    return "\n".join(lines)
+
+
+def _strip_mes_batch_trace_imports(py_source: str) -> str:
+    merged = re.sub(
+        r"from mes_batch_trace import[\s\S]*?\)\n\n",
+        "",
+        py_source,
+    )
+    return merged
+
+
+def _merge_mes_batch_trace(py_source: str, *, insert_marker: str) -> str:
+    body = _inline_mes_batch_trace_body()
+    merged = _strip_mes_batch_trace_imports(py_source)
+    if insert_marker not in merged:
+        raise RuntimeError(f"无法内联 mes_batch_trace：缺少标记 {insert_marker!r}")
+    idx = merged.find(insert_marker)
+    return merged[:idx] + body + "\n\n" + merged[idx:]
+
+
 def _compose_build_d4_code(*, keep_docstring: bool = False) -> str:
     body = BUILD_D4_CODE if keep_docstring else _strip_module_docstring(BUILD_D4_CODE)
+    body = _merge_mes_batch_trace(body, insert_marker="_EMBEDDED_RULES_PACK")
     body = _merge_resolve_process(body, insert_marker="_EMBEDDED_RULES_PACK")
     body = _inject_embedded_rules(body)
     return _merge_d3_containment_builder(body, insert_marker="def _refresh_mes_d2_d3")
@@ -533,6 +568,7 @@ def _compose_build_d4_code(*, keep_docstring: bool = False) -> str:
 def _compose_parse_8d_code(*, keep_docstring: bool = False) -> str:
     body = PARSE_CODE if keep_docstring else _strip_module_docstring(PARSE_CODE)
     body = _merge_resolve_process(body, insert_marker="MAX_ITEMS = 5")
+    body = _merge_mes_batch_trace(body, insert_marker="def _ensure_mes_d3_complete")
     return _merge_d3_containment_builder(body, insert_marker="def _ensure_mes_d3_complete")
 
 

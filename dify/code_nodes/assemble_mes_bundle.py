@@ -3,6 +3,7 @@
 【入参】
 
   sql_one_shot_result  ← 1 个 SQL 插件执行 compose.sql_one_shot 的整段输出（推荐）
+  batch_trace_result   ← 变量聚合器输出（见 MES_SQL_接线.md）；勿直接绑 IF 两路
 
   part_no / abnormal_reason 必填
 
@@ -114,19 +115,30 @@ def _parse_json_column(val: Any) -> list[dict]:
     return []
 
 
-def _from_one_shot(raw: Any) -> tuple[list, list, list, list, list, list]:
+def _from_one_shot(raw: Any) -> dict[str, list]:
     rows = _extract_rows(raw)
     if not rows:
-        return [], [], [], [], [], []
+        return {
+            "complaints": [],
+            "item_info": [],
+            "wip": [],
+            "d1_leader": [],
+            "d1_process": [],
+            "d1_device": [],
+        }
     row = rows[0]
-    return (
-        _parse_json_column(_col(row, "complaints")),
-        _parse_json_column(_col(row, "item_info")),
-        _parse_json_column(_col(row, "wip")),
-        _parse_json_column(_col(row, "d1_leader")),
-        _parse_json_column(_col(row, "d1_process")),
-        _parse_json_column(_col(row, "d1_device")),
-    )
+    out = {
+        "complaints": _parse_json_column(_col(row, "complaints")),
+        "item_info": _parse_json_column(_col(row, "item_info")),
+        "wip": _parse_json_column(_col(row, "wip")),
+        "d1_leader": _parse_json_column(_col(row, "d1_leader")),
+        "d1_process": _parse_json_column(_col(row, "d1_process")),
+        "d1_device": _parse_json_column(_col(row, "d1_device")),
+    }
+    # 兼容旧版 one_shot 含 batch_trace_pool 列
+    if "batch_trace_pool" in row or "batch_trace_pool" in {k.lower() for k in row}:
+        out["batch_trace_pool"] = _parse_json_column(_col(row, "batch_trace_pool"))
+    return out
 
 
 def _norm_val(val: Any) -> Any:
@@ -139,6 +151,10 @@ def _norm_val(val: Any) -> Any:
 
 def _norm_row(row: dict) -> dict:
     return {str(k): _norm_val(v) for k, v in row.items() if v is not None}
+
+
+def _from_batch_trace_result(raw: Any) -> list[dict]:
+    return [_norm_row(r) for r in _extract_rows(raw) if r]
 
 
 def _g(row: dict | None, *keys: str, default: str = "") -> str:
@@ -285,6 +301,93 @@ def _wip_status(rows: list[dict]) -> dict:
     return {"has_wip": bool(lines), "lines": lines[:10]}
 
 
+def _parse_embedded_json_list(val: Any) -> list[dict]:
+    if isinstance(val, list):
+        return [r for r in val if isinstance(r, dict)]
+    if val is None:
+        return []
+    text = str(val).strip()
+    if not text or text.lower() == "null":
+        return []
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(parsed, list):
+        return [r for r in parsed if isinstance(r, dict)]
+    if isinstance(parsed, dict):
+        return [parsed]
+    return []
+
+
+def _trace_from_row(row: dict, lot: str, proc: str) -> dict[str, Any]:
+    ws_logs = [_norm_row(r) for r in _parse_embedded_json_list(row.get("occurrence_ws_log"))]
+    ws_params_raw = [_norm_row(r) for r in _parse_embedded_json_list(row.get("occurrence_ws_params"))]
+    seen_params: set[str] = set()
+    ws_params: list[dict] = []
+    for prow in ws_params_raw:
+        name = _g(prow, "param_name")
+        if not name or name in seen_params:
+            continue
+        seen_params.add(name)
+        ws_params.append({
+            "param_name": name,
+            "param_value": _g(prow, "param_value"),
+            "standard_value": _g(prow, "standard_value"),
+            "result": _g(prow, "result"),
+            "process_name": _g(prow, "process_name"),
+        })
+        if len(ws_params) >= 12:
+            break
+    ipqc = [_norm_row(r) for r in _parse_embedded_json_list(row.get("occurrence_ipqc"))]
+    packages = [_norm_row(r) for r in _parse_embedded_json_list(row.get("occurrence_packages"))]
+    has_data = bool(lot and (ws_logs or ws_params or ipqc or packages))
+    return {
+        "occurrence_lot": lot,
+        "occurrence_process": proc,
+        "ws_log_at_occurrence": ws_logs,
+        "ws_params_at_occurrence": ws_params,
+        "ipqc_at_occurrence": ipqc,
+        "packages_for_lot": packages,
+        "has_data": has_data,
+    }
+
+
+def _batch_trace_for_primary(
+    primary_row: dict | None,
+    pool_rows: list[dict],
+) -> dict[str, Any]:
+    empty: dict[str, Any] = {
+        "occurrence_lot": "",
+        "occurrence_process": "",
+        "ws_log_at_occurrence": [],
+        "ws_params_at_occurrence": [],
+        "ipqc_at_occurrence": [],
+        "packages_for_lot": [],
+        "has_data": False,
+    }
+    if not primary_row:
+        return empty
+    lot = _g(primary_row, "occurrence_lot")
+    proc = _g(primary_row, "occurrence_process") or _g(primary_row, "excep_process") or _g(primary_row, "duty_process")
+    if not lot:
+        return empty
+    pool_entry = next(
+        (r for r in pool_rows if _g(r, "occurrence_lot") == lot),
+        None,
+    )
+    if pool_entry:
+        return _trace_from_row(pool_entry, lot, proc or _g(pool_entry, "occurrence_process"))
+    # 兼容旧版：明细嵌在客诉行 JSON 字段内
+    if any(primary_row.get(k) for k in ("occurrence_ws_log", "occurrence_ws_params", "occurrence_ipqc", "occurrence_packages")):
+        return _trace_from_row(primary_row, lot, proc)
+    return {**empty, "occurrence_lot": lot, "occurrence_process": proc}
+
+
+def _batch_trace_from_complaint(row: dict | None) -> dict[str, Any]:
+    return _batch_trace_for_primary(row, [])
+
+
 def _focus_processes(primary: dict | None, wip_rows: list[dict]) -> list[str]:
     focus: list[str] = []
     if primary:
@@ -383,6 +486,7 @@ def main(
     part_no: str = "",
     abnormal_reason: str = "",
     sql_one_shot_result: Any = None,
+    batch_trace_result: Any = None,
 ) -> dict[str, Any]:
     part_no = (part_no or "").strip()
     abnormal_reason = (abnormal_reason or "").strip()
@@ -394,17 +498,17 @@ def main(
     if sql_one_shot_result is None or sql_one_shot_result == "":
         return _fail("请绑定 SQL 插件输出到 sql_one_shot_result")
 
-    c_raw, i_raw, w_raw, l_raw, p_raw, d_raw = _from_one_shot(sql_one_shot_result)
+    shot = _from_one_shot(sql_one_shot_result)
 
-    complaints = [_norm_row(r) for r in c_raw]
+    complaints = [_norm_row(r) for r in shot["complaints"]]
     if not complaints:
         return _fail("客诉 SQL 无结果（请检查料号与 TBL_QM_CC_EXCEPTION）")
 
-    items = [_norm_row(r) for r in i_raw]
-    wip_rows = [_norm_row(r) for r in w_raw]
-    leader_rows = [_norm_row(r) for r in l_raw]
-    process_rows = [_norm_row(r) for r in p_raw]
-    device_rows = [_norm_row(r) for r in d_raw]
+    items = [_norm_row(r) for r in shot["item_info"]]
+    wip_rows = [_norm_row(r) for r in shot["wip"]]
+    leader_rows = [_norm_row(r) for r in shot["d1_leader"]]
+    process_rows = [_norm_row(r) for r in shot["d1_process"]]
+    device_rows = [_norm_row(r) for r in shot["d1_device"]]
 
     primary_row = _pick_primary(complaints, abnormal_reason)
     primary = _to_primary_complaint(primary_row) if primary_row else None
@@ -435,6 +539,31 @@ def main(
     ship_qty = primary.get("shipment_quantity") if primary else None
     shipment_text = _format_qty(ship_qty) if ship_qty else ""
 
+    batch_trace = _batch_trace_for_primary(
+        primary_row,
+        _from_batch_trace_result(batch_trace_result)
+        or [_norm_row(r) for r in shot.get("batch_trace_pool", [])],
+    )
+
+    msg = "成功"
+    if _g(batch_trace, "occurrence_lot") and not batch_trace.get("has_data"):
+        msg = (
+            "成功（警告：仅有 occurrence_lot，无批次明细；"
+            "请确认 compose_batch_trace_sql → SQL#2 → assemble.batch_trace_result 已接入）"
+        )
+
+    data_sources = [
+        "TBL_QM_CC_EXCEPTION",
+        "TBL_BD_ITEM",
+        "TBL_SFC_WIP",
+        "TBL_SFC_WS_LOG",
+        "TBL_QM_INSPECT_RECORD",
+        "TBL_SFC_PACKAGE",
+        "TBL_SYS_USER",
+        "VW_MI_PROCESS_GENERAL",
+        "Dify-SQL",
+    ]
+
     bundle = {
         "part_no": part_no,
         "abnormal_reason": abnormal_reason,
@@ -445,19 +574,12 @@ def main(
         "d1_team": d1_team,
         "wip_status": wip,
         "shipment_quantity": shipment_text,
+        "batch_trace": batch_trace,
         "similar_cases": [],
-        "data_sources": [
-            "TBL_QM_CC_EXCEPTION",
-            "TBL_BD_ITEM",
-            "TBL_SFC_WIP",
-            "TBL_SFC_WS_LOG",
-            "TBL_SYS_USER",
-            "VW_MI_PROCESS_GENERAL",
-            "Dify-SQL",
-        ],
+        "data_sources": data_sources,
     }
 
     return {
         "bundle_body": json.dumps(bundle, ensure_ascii=False, default=str),
-        "message": "成功",
+        "message": msg,
     }
