@@ -9,3 +9,22 @@ frontend/dist/
 *.docx~
 *.db
 .DS_Store
+
+# Local batch / RAGFlow run artifacts
+docs/batch_results/*.log
+docs/batch_results/*_state.json
+docs/batch_results/*_manifest.json
+docs/batch_results/*_journal.jsonl
+docs/batch_results/batch_*.md
+docs/batch_results/ragflow_upload_result.json
+
+.tmp_xlrd/
+
+# Raw SMB source files in docs/知识库 (md summaries are tracked)
+docs/知识库/*.xls
+docs/知识库/*.xlsx
+docs/知识库/*.pptx
+docs/知识库/*.docx
+docs/知识库/*.doc
+docs/知识库/*.pdf
+docs/知识库/*.ppt
