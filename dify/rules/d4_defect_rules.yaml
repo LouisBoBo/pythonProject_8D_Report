@@ -17,1670 +17,4585 @@
 #
 # 工序标准良率参考：钻孔≥98% | 沉铜≥97% | 外层线路≥96% | 图电≥98% | 蚀刻≥98% | 阻焊≥97% | 文字≥90% | 成型≥97%
 
-version: "1.9.5"
-
+version: 2.0.0
 rules:
-  - id: nail_bed_crush
-    keywords: [钉床, 钉床压伤, 压伤]
-    processes: [阻焊, 绿油, 字符]
-    defect_types: []
-    domain_keywords: [钉床, 压伤, PIN, 压力, 对位]
-    forbidden_terms: [曝光, CCD, Mark对位, PAD偏移, 钻咀, 掉刀, 断刀, 漏钻]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "钉床对位偏差或压力过大导致板面机械压伤（低不良率时仍可能因大出货量存在客户端风险）"
-      l2: "{process}钉床压力参数未随板厚/板型动态设定，PIN针平整度或对位偏差超出工艺窗口；因点检表对PIN/压力缺乏量化判定基准，当班点检无法有效识别贴合异常"
-      l3: "【执行层】{process}钉床相关SOP/WI及点检标准缺乏量化判定基准（如PIN平整度/压力窗口），导致当班无法有效识别异常并拦截；根因是标准缺失而非单纯人为执行偏差"
-      l4: "【管理层】Control Plan/PFMEA未将钉床压力/PIN对位纳入CCP管控、变更验证及ECN横展"
-    four_m1e:
-      - { dim: 机, check: 钉床压力/对位/PIN平整度, relevance: 高, basis: 异常描述含钉床/压伤 }
-      - { dim: 法, check: 阻焊钉床操作SOP、首件确认, relevance: 高, basis: 发生工序阻焊 }
-      - { dim: 人, check: 当班操作员SOP执行与培训记录, relevance: 中, basis: 4M1E标准项 }
-      - { dim: 料, check: 板翘曲/板厚是否影响钉床贴合, relevance: 中, basis: 机械压伤关联 }
-    why_seed:
-      - why: 为什么在{process}工序出现钉床压伤？（L1·【机】）
-        answer: 钉床对位偏差或压力过大导致板面机械压伤；低不良率时仍须评估已出货/在制客户端风险
-        evidence: "[规则:钉床压伤+{process}]"
-      - why: 为什么钉床压力/PIN对位会超出工艺窗口？（L2·【机】）
-        answer: 待现场确认：钉床压力设定记录、PIN平整度点检、换型首件检验结果
-        evidence: "[待现场确认:钉床压力/对位/PIN平整度]"
-    d5_hints:
-      l1: "校准{process}钉床压力至工艺窗口，更换变形/磨损PIN并整平对位；低不良率场景仍须按MES登记出货/在制范围加严外观全检并通知客户"
-      l2: "建立钉床压力/PIN平整度/对位开班点检表，每班首件确认，超差停线调整并记录"
-      l3: "修订《{process}钉床操作SOP/WI》，明确压力/PIN量化标准与首件压伤检查，完成班组培训考核"
-      l4: "更新Control Plan/PFMEA，将钉床压力/PIN对位纳入CCP，完成ECN横展至同工序同结构产品"
-    d6_hints:
-      l1: "连续3批次无钉床压伤类不良；低不良率或大出货量场景须加严出货全检/AQL，首件/换型确认记录完整"
-      l2: "点检表运行≥2周，开班前记录完整，超差停线处置率100%"
-      l3: "新版SOP/WI已受控发放，首件确认记录连续3批合格，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已批准生效，CCP监控记录连续3批无异常"
-
-  - id: pad_offset
-    keywords: [PAD偏移, PAD位偏移, 偏位, 对位偏, BGA偏位, BGA偏, 图形偏位]
-    processes: [阻焊, 曝光, 线路, 干膜]
-    defect_types: [外观, 尺寸]
-    domain_keywords: [PAD, 偏移, 对位, 曝光, CCD, Mark, 图形]
-    forbidden_terms: [钉床, PIN针, 钻咀, 掉刀, 断刀, 漏钻]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "对位系统偏差或基板涨缩导致PAD/图形位置超差"
-      l2: "{process}曝光/对位精度点检未按Control Plan执行或点检记录缺乏量化监控窗口，导致CCD/对位偏差未在当班被识别并拦截"
-      l3: "【执行层】Control Plan/SOP未定义{process}Mark对位/X-RAY全尺寸测量标准及超限处置规则，导致首件与点检无法有效拦截PAD偏移；根因是标准缺失而非操作人员疏忽"
-      l4: "【管理层】PFMEA/Control Plan未将对位精度纳入CCP管控及变更横展验证"
-    four_m1e:
-      - { dim: 法, check: 曝光/对位参数、菲林/对位Mark, relevance: 高, basis: PAD偏移典型为对位问题 }
-      - { dim: 机, check: 曝光机/对位机精度、CCD对位, relevance: 高, basis: 图形偏位 }
-      - { dim: 料, check: 基板涨缩、TG值批次一致性, relevance: 中, basis: 材料尺寸稳定性 }
-      - { dim: 法, check: 首件对位确认与全检记录, relevance: 中, basis: 4M1E标准项 }
-    why_seed:
-      - why: 为什么在{process}工序出现PAD/图形偏移？（L1·【机】）
-        answer: 对位系统偏差、基板涨缩或CCD/Mark对位超差导致PAD/BGA图形位置超出图纸公差
-        evidence: "[规则:PAD偏移+{process}]"
-      - why: 为什么对位/涨缩控制未能当班拦截？（L2·【机】）
-        answer: 曝光/对位精度点检未按Control Plan执行，或首件X-RAY/AOI全尺寸测量缺失/未记录
-        evidence: "[待现场确认:对位与测量记录]"
-      - why: 为什么首件/点检无法有效拦截PAD偏移？（L3·【法】）
-        answer: Control Plan/SOP未定义Mark对位与全尺寸测量标准及超限停线处置规则
-        evidence: "[规则:PAD偏移标准缺失]"
-    d5_hints:
-      l1: "校准{process}曝光/对位/CCD参数至Control Plan窗口，完成首件全尺寸X-RAY/AOI测量合格后再量产"
-      l2: "建立Mark对位/涨缩/CCD偏差开班点检表，每班首件全尺寸确认，超差停线调整"
-      l3: "修订{process}对位操作SOP/WI，明确Mark对位与首件全尺寸测量标准，完成培训考核"
-      l4: "更新Control Plan/PFMEA，将对位精度/涨缩纳入CCP，完成ECN横展"
-    d6_hints:
-      l1: "连续3批次PAD/图形偏位无同类不良，首件全尺寸记录完整，AOI/X-RAY检出率100%"
-      l2: "点检表运行≥2周，首件全尺寸记录完整，超差停线处置率100%"
-      l3: "新版SOP/WI已受控发放，首件全尺寸连续3批合格，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已批准生效，CCP监控连续3批无异常"
-
-  - id: exposure_batch_defect
-    keywords: [批量曝光, 批量曝光不良, 曝光不良, 曝光不均, 曝光不足, 显影前曝光]
-    processes: [阻焊, 曝光, 线路, 干膜]
-    defect_types: []
-    domain_keywords: [曝光, 菲林, 能量, 对位, 显影, 批量]
-    forbidden_terms: [钉床, PIN针, 钻咀, 掉刀, PAD偏移, 曝反, 贴反]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}曝光能量/对位/菲林状态异常导致批量图形不良"
-      l2: "曝光机能量/对位/菲林安装点检未按Control Plan执行，当班未识别偏差导致批量图形异常"
-      l3: "曝光SOP/Control Plan缺乏能量窗口、菲林版本与首件确认量化标准及批量异常停线规则"
-      l4: "PFMEA未将曝光能量/菲林版本纳入CCP及变更验证"
-    d5_hints:
-      l1: "校准曝光能量/对位至规范窗口，确认菲林版本与安装正确，首件全检合格后再量产"
-      l2: "建立曝光能量/菲林/对位开班点检表，首件确认并记录"
-      l3: "修订曝光SOP/WI，明确能量/菲林/首件标准，完成培训考核"
-      l4: "更新Control Plan/PFMEA，曝光参数纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无曝光类不良，首件记录完整"
-      l2: "点检表运行≥2周，超差停线处置率100%"
-      l3: "SOP/WI受控发放，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 曝光能量/对位/菲林安装, relevance: 高, basis: 曝光批量不良 }
-      - { dim: 法, check: 曝光SOP、首件确认、菲林版本管控, relevance: 高, basis: 曝光工艺 }
-      - { dim: 料, check: 菲林版本/有效期、干膜批次, relevance: 中, basis: 材料 }
-      - { dim: 人, check: 当班操作与点检记录, relevance: 中, basis: 4M1E }
-    why_seed:
-      - why: 为什么在{process}工序出现批量曝光不良？（L1·【机】）
-        answer: 待结合本批不良率分析曝光能量/菲林/对位异常的批量影响
-        evidence: "[规则:曝光不良+{process}]"
-      - why: 为什么曝光能量/菲林状态偏差未被当班识别？（L2·【机】）
-        answer: 待现场确认：曝光能量设定记录、菲林版本/安装确认、首件检验结果
-        evidence: "[待现场确认:曝光能量/菲林/首件]"
-
-  - id: exposure_reverse
-    keywords: [曝反, 贴反, 曝光曝反, 干膜贴反, 菲林贴反, 曝光贴反]
-    processes: [阻焊, 曝光, 线路, 干膜]
-    defect_types: []
-    domain_keywords: [曝反, 贴反, 菲林, 干膜, 方向, 安装, 版本]
-    forbidden_terms: [钉床, 钻咀, 钻孔, 掉刀, 断刀, 漏钻, PAD偏移, 刀具寿命, MES锁机, 钉床压伤]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}菲林/干膜贴装方向错误或版本混淆导致图形曝反（100%不良时整批方向/版本异常）"
-      l2: "贴装工位方向/版本防错标识缺失或开班核对表未按SOP执行，当班未识别贴反风险"
-      l3: "【执行层】贴装SOP/WI缺乏菲林/干膜方向防错、版本核对与双人复核及首件方向确认量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将贴装方向/版本纳入CCP、防错验证及ECN横展"
-    d5_hints:
-      l1: "立即隔离异常批次，按正确方向/版本重新贴装/曝光，100%首件全检图形方向合格后再量产"
-      l2: "贴装工位增加方向/版本防错标识与开班核对表，每班首件方向确认并记录"
-      l3: "修订{process}贴装SOP/WI，明确双人复核与首件方向/版本确认标准，完成培训考核"
-      l4: "更新Control Plan/PFMEA，贴装方向/版本纳入CCP并完成ECN横展至同工序"
-    d6_hints:
-      l1: "连续3批次无曝反/贴反，首件方向/版本确认记录完整"
-      l2: "防错标识与核对表运行≥2周，超差停线处置率100%"
-      l3: "SOP/WI受控发放，双人复核记录连续3批完整"
-      l4: "Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常"
-    four_m1e:
-      - { dim: 法, check: 贴装方向/版本核对与双人复核SOP, relevance: 高, basis: 曝反/贴反防错 }
-      - { dim: 法, check: 菲林/干膜版本与方向标识管控, relevance: 高, basis: 防错 }
-      - { dim: 料, check: 菲林/干膜版本/有效期与批次标识, relevance: 中, basis: 材料 }
-      - { dim: 机, check: 贴装工位防错装置/标识, relevance: 中, basis: 防错 }
-    why_seed:
-      - why: 为什么在{process}工序出现曝反/贴反？（L1·【法】）
-        answer: 待结合本批不良率分析菲林/干膜贴装方向或版本混淆的直接影响
-        evidence: "[规则:曝反+{process}]"
-      - why: 为什么贴装方向/版本确认流程未能拦截？（L2·【法】）
-        answer: 待现场确认：菲林/干膜版本核对记录、贴装方向防错标识、开班确认表
-        evidence: "[待现场确认:版本/方向确认]"
-
-  # ── 品质分析报告 TOP10 缺陷 / 不良模式知识库（docs/品质分析）────────────────
-
-  - id: char_blur
-    keywords: [字符模糊, 字符不清, 字迹模糊, 丝印模糊, 文字模糊, 字符偏淡]
-    processes: [文字, 字符, 丝印, 喷印]
-    defect_types: [外观]
-    domain_keywords: [字符, 丝印, 油墨, 网版, 刮刀, 模糊, 可读性]
-    forbidden_terms: [钉床, 钻咀, 漏钻, 曝光对位, PAD偏移, 蚀刻, 短路]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "{process}丝印/喷印参数不当或油墨流平性差导致字符边缘模糊、无法识别"
-      l2: "刮刀压力/速度、网版目数与油墨粘度匹配偏离工艺窗口，或网版局部堵塞导致印迹不实"
-      l3: "字符SOP/Control Plan缺乏油墨粘度、网版清洁周期与首件字符可读性量化判定标准"
-      l4: "PFMEA未将字符清晰度纳入CCP；AVI/目检复检项目与丝印参数变更未联动验证"
-    four_m1e:
-      - { dim: 机, check: 丝印刮刀压力/速度、喷咀气压/干燥度, relevance: 高, basis: 品质分析-字符模糊TOP1 }
-      - { dim: 法, check: 油墨粘度/批次、网版清洁与目数匹配, relevance: 高, basis: 常见原因-丝印参数/油墨/网版堵塞 }
-      - { dim: 料, check: 字符油墨型号/有效期/搅拌脱泡, relevance: 中, basis: 油墨质量 }
-      - { dim: 法, check: AVI与人工复检项目一致性, relevance: 中, basis: 文字工序良率85.2%预警 }
-    why_seed:
-      - why: 为什么在{process}工序出现字符模糊？（L1·【机】）
-        answer: 待结合本批不良率分析丝印/喷印导致字符不可读的机理
-        evidence: "[规则:字符模糊+{process}]"
-      - why: 为什么刮刀/网版/油墨参数偏离窗口？（L2·【机】）
-        answer: 待现场确认：刮刀压力速度记录、网版清洁与堵塞状态、油墨粘度测试
-        evidence: "[待现场确认:丝印参数/网版/油墨粘度]"
-    d5_hints:
-      l1: "校准{process}丝印刮刀压力/速度或喷印气压至工艺窗口，更换堵塞网版，首件字符100%可读性确认后再量产"
-      l2: "建立网版清洁/油墨粘度/气压开班点检表，每班首件字符清晰度确认并记录"
-      l3: "修订{process}字符SOP/WI，明确油墨粘度范围、网版清洁周期与首件可读性标准，完成培训考核"
-      l4: "更新Control Plan/PFMEA，字符清晰度纳入CCP；AVI程序与丝印参数变更联动验证并完成ECN"
-    d6_hints:
-      l1: "连续3批次无字符模糊类不良，首件可读性记录完整，文字工序良率恢复≥90%"
-      l2: "点检表运行≥2周，网版清洁/粘度记录完整，超差停线处置率100%"
-      l3: "SOP/WI受控发放，AVI与目检项目对照表更新，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常"
-
-  - id: etch_resist_missing
-    keywords: [蚀刻缺胶, 缺胶, 干膜缺胶, 残胶不足, 图形缺胶]
-    processes: [蚀刻, 线路, 外层线路, AOI, 显影]
-    defect_types: [外观, 电性]
-    domain_keywords: [缺胶, 干膜, 显影, 蚀刻, 残胶, 图形]
-    forbidden_terms: [钉床, 钻咀, 树脂塞孔, 曝光曝反]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}前序干膜/油墨图形覆盖不足（缺胶）导致蚀刻后线路图形不完整或异常"
-      l2: "曝光能量不足/对位偏差或显影过度/不足，导致图形区干膜局部缺失"
-      l3: "【执行层】曝光/显影SOP缺乏能量窗口、显影终点与首件图形/AOI确认量化标准"
-      l4: "【管理层】PFMEA/Control Plan未将图形完整性/显影质量纳入CCP及ECN验证"
-    d5_hints:
-      l1: "立即隔离异常批次，100%图形/AOI复检；恢复曝光/显影参数至规范，首件图形/AOI确认后再量产"
-      l2: "建立曝光能量/显影参数/首件图形开班点检表，AOI程序覆盖缺胶特征"
-      l3: "修订曝光/显影SOP/WI，明确缺胶判定标准与首件确认，完成培训考核"
-      l4: "Control Plan/PFMEA图形完整性CCP更新并完成ECN横展"
-    d6_hints:
-      l1: "连续3批次无缺胶类不良，首件/AOI记录完整"
-      l2: "点检表运行≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 曝光能量/对位/菲林状态, relevance: 高, basis: 蚀刻缺胶客诉 }
-      - { dim: 法, check: 显影终点/显影液参数/侧蚀量, relevance: 高, basis: 图形缺胶 }
-      - { dim: 机, check: 显影机/曝光机状态, relevance: 高, basis: 设备参数 }
-      - { dim: 法, check: AOI/首件图形确认, relevance: 高, basis: 流出拦截 }
-    why_seed:
-      - why: 为什么在{process}工序出现蚀刻缺胶/图形覆盖不足？（L1·【法】）
-        answer: 待结合不良率分析曝光/显影异常导致干膜局部缺失的机理
-        evidence: "[规则:蚀刻缺胶+{process}]"
-      - why: 为什么曝光/显影参数未能保证图形完整？（L2·【法】）
-        answer: 待现场确认：曝光能量、显影参数、首件/AOI图形确认记录
-        evidence: "[待现场确认:曝光/显影/首件记录]"
-
-  - id: etch_circuit_open
-    keywords: [开路, 线路开路, 蚀刻开路, 线路断, 蚀刻断线, 蚀刻过度]
-    processes: [蚀刻, 线路, 外层线路]
-    defect_types: [电性, 外观]
-    domain_keywords: [开路, 断线, 蚀刻, 线路, 导体]
-    forbidden_terms: [钉床, 钻咀, 短路, 曝光对位, PAD偏移, 字符]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "蚀刻过度或线路受损导致导体间断形成开路"
-      l2: "{process}蚀刻时间/速度/药液浓度偏离控制窗口，或前序显影不充分导致局部过蚀"
-      l3: "蚀刻SOP/Control Plan缺乏蚀刻速率窗口、显影质量确认与首件线宽抽查量化标准"
-      l4: "PFMEA未将蚀刻速率/显影质量纳入CCP及工程资料（线宽线距）变更验证"
-    four_m1e:
-      - { dim: 法, check: 蚀刻时间/速度/药液浓度与添加, relevance: 高, basis: 品质分析-开路TOP2蚀刻 }
-      - { dim: 法, check: 前序显影质量/干膜完整性, relevance: 高, basis: 常见原因-显影不充分 }
-      - { dim: 法, check: 线路设计/线宽线距可制造性评核, relevance: 中, basis: 常见原因-线路设计问题 }
-      - { dim: 机, check: 喷淋压力/喷嘴/传送速度, relevance: 高, basis: 蚀刻设备状态 }
-    why_seed:
-      - why: 为什么在{process}工序出现线路开路？（L1·【机】）
-        answer: 待结合不良率分析蚀刻过度或线路损伤导致断开的机理
-        evidence: "[规则:开路+{process}]"
-      - why: 为什么蚀刻/显影参数偏离控制窗口？（L2·【法】）
-        answer: 待现场确认：蚀刻线参数、药液分析、显影质量与首件线宽测量
-        evidence: "[待现场确认:蚀刻参数/显影质量]"
-    d5_hints:
-      l1: "恢复{process}蚀刻时间/速度/药液浓度至Control Plan窗口，隔离异常批次并首件线宽/导通确认"
-      l2: "建立蚀刻参数/药液分析/显影质量开班点检表，超差立即停线调整"
-      l3: "修订蚀刻SOP/WI，明确蚀刻速率窗口与显影确认项，工程资料线宽可制造性复核"
-      l4: "更新Control Plan/PFMEA，蚀刻速率纳入CCP并完成ECN横展"
-    d6_hints:
-      l1: "连续3批次无开路类不良，首件线宽/导通记录完整"
-      l2: "点检表与药液分析记录≥2周完整，超差停线率100%"
-      l3: "SOP/WI受控发放，工程资料评核记录归档"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: pattern_circuit_short
-    keywords: [短路, 线路短路, 图电短路, 图形短路, 线路微短]
-    processes: [图电, 电镀, 外层线路, 线路, 显影, 干膜]
-    defect_types: [电性]
-    domain_keywords: [短路, 图电, 曝光, 菲林, 显影, 干膜, 图形]
-    forbidden_terms: [钉床, 钻咀, 毛刺, 字符模糊, FPC开盖, 软硬结合]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "图形间绝缘间距不足或导体桥连导致线路短路"
-      l2: "{process}曝光能量不足/菲林对位偏差或显影残留导致图形未正确分离"
-      l3: "图电/曝光SOP缺乏能量窗口、菲林对位与显影终点量化判定及首件确认标准"
-      l4: "PFMEA未将曝光能量/显影质量纳入CCP，菲林版本变更未做首件图形确认"
-    four_m1e:
-      - { dim: 机, check: 曝光能量/对位/CCD、显影机参数, relevance: 高, basis: 品质分析-短路TOP3图电 }
-      - { dim: 法, check: 菲林质量/版本/对位Mark, relevance: 高, basis: 常见原因-菲林对位偏差 }
-      - { dim: 法, check: 显影终点/显影残留检查, relevance: 高, basis: 常见原因-显影残留 }
-      - { dim: 法, check: 图形间距/阻焊桥设计可制造性, relevance: 中, basis: 线路设计 }
-    why_seed:
-      - why: 为什么在{process}工序出现线路短路？（L1·【机】）
-        answer: 待结合不良率分析曝光/显影异常导致图形桥连的机理
-        evidence: "[规则:短路+{process}]"
-      - why: 为什么曝光/显影未能保证图形分离？（L2·【机】）
-        answer: 待现场确认：曝光能量记录、菲林对位/版本、显影参数与首件检查
-        evidence: "[待现场确认:曝光能量/菲林/显影]"
-    d5_hints:
-      l1: "校准{process}曝光能量/对位至规范窗口，确认菲林版本正确，首件图形/AOI确认无桥连后再量产"
-      l2: "建立曝光能量/菲林/显影开班点检表，首件图形确认并记录"
-      l3: "修订图电/曝光SOP/WI，明确能量/显影终点标准，完成培训考核"
-      l4: "更新Control Plan/PFMEA，曝光/显影参数纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无短路类不良，首件图形确认记录完整"
-      l2: "点检表运行≥2周，菲林版本核对100%"
-      l3: "SOP/WI受控发放，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: drill_burr
-    keywords: [毛刺, 孔毛刺, 钻孔毛刺, 孔口毛刺, 孔披锋, 披锋, 孔口披锋]
-    processes: [钻孔, 机械钻孔, CNC, FQC, 检验]
-    defect_types: [外观, 尺寸]
-    domain_keywords: [毛刺, 披锋, 钻咀, 钻头, 转速, 进刀, 孔加工, 孔口]
-    forbidden_terms: [钉床, 曝光, PAD偏移, 字符, 蚀刻开路]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "钻孔出口/孔壁产生毛刺/孔口披锋，影响后续沉铜/贴装或在FQC检验流出"
-      l2: "钻咀磨损、主轴转速/进刀速度组合不当或叠板厚度未补偿，导致切削异常产生毛刺"
-      l3: "【执行层】钻孔SOP/刀具寿命标准缺乏钻咀磨损判定、转速进刀窗口与首件孔壁/孔口披锋检查量化要求"
-      l4: "【管理层】Control Plan/PFMEA未将钻咀寿命/钻孔参数/孔口质量纳入CCP及换刀验证"
-    four_m1e:
-      - { dim: 机, check: 钻咀磨损/寿命、主轴转速/进刀速度, relevance: 高, basis: 品质分析-毛刺TOP5钻孔 }
-      - { dim: 机, check: 主轴同心度/夹头压力/叠板厚度补偿, relevance: 高, basis: 改善建议-优化钻孔参数 }
-      - { dim: 法, check: 换刀标准/MES刀具计数, relevance: 高, basis: 改善建议-及时更换钻头 }
-      - { dim: 法, check: 首件孔壁/孔口毛刺检查, relevance: 中, basis: 钻孔良率88.5%预警 }
-    why_seed:
-      - why: 为什么在{process}工序出现孔毛刺？（L1·【机】）
-        answer: 待结合不良率分析钻削参数/刀具状态导致毛刺的机理
-        evidence: "[规则:毛刺+{process}]"
-      - why: 为什么钻咀/转速/进刀偏离工艺窗口？（L2·【机】）
-        answer: 待现场确认：钻咀寿命记录、转速进刀设定、主轴点检与首件孔壁检查
-        evidence: "[待现场确认:钻咀/转速/进刀]"
-    d5_hints:
-      l1: "更换磨损钻咀，校准{process}转速/进刀/叠板补偿至工艺窗口，首件孔壁/孔口无披锋确认后再量产"
-      l2: "建立钻咀寿命/转速进刀开班点检表，FQC/AOI加检孔口披锋，超差立即换刀"
-      l3: "修订钻孔SOP/WI，明确钻咀更换标准与首件孔壁检查，完成培训考核"
-      l4: "更新Control Plan/PFMEA，钻咀寿命/钻孔参数纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无毛刺类不良，钻孔工序良率恢复≥98%，首件孔壁记录完整"
-      l2: "点检表≥2周，换刀处置率100%"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: drill_copper_slag
-    keywords: [铜渣, 孔内铜渣, 钻孔铜渣, 孔铜屑]
-    processes: [钻孔, 机械钻孔, CNC]
-    defect_types: [外观, 电性]
-    domain_keywords: [铜渣, 铜屑, 钻孔, 孔内, 清洁]
-    forbidden_terms: [钉床, 曝光, 字符, 阻焊]
-    l_m1e: [机, 环, 法, 法]
-    layer_semantics:
-      l1: "钻孔过程产生铜屑/铜渣残留孔内或板面，影响沉铜/电镀质量"
-      l2: "吸尘/吹屑装置效能不足、钻咀异常或高叠板钻孔未及时清理导致铜渣累积"
-      l3: "钻孔SOP缺乏孔内清洁确认、吸尘保养周期与异常批次处置量化标准"
-      l4: "PFMEA未将孔内清洁/吸尘维护纳入CCP及沉铜前检验联动"
-    four_m1e:
-      - { dim: 机, check: 吸尘/吹屑装置、钻咀状态, relevance: 高, basis: 品质分析-铜渣TOP6钻孔 }
-      - { dim: 环, check: 钻孔区清洁/吸尘管道维护, relevance: 高, basis: 孔内异物 }
-      - { dim: 法, check: 沉铜前孔内检验/刷板工艺, relevance: 中, basis: 后续工序影响 }
-      - { dim: 法, check: 叠板数/进刀参数与排屑能力匹配, relevance: 中, basis: 钻孔工艺 }
-    why_seed:
-      - why: 为什么在{process}工序出现孔内铜渣？（L1·【机】）
-        answer: 待结合不良率分析钻削排屑/清洁不足导致铜渣残留的机理
-        evidence: "[规则:铜渣+{process}]"
-      - why: 为什么排屑/吸尘未能有效清除铜屑？（L2·【环】）
-        answer: 待现场确认：吸尘装置点检、孔内清洁记录、钻咀与叠板参数
-        evidence: "[待现场确认:吸尘/孔内清洁]"
-    d5_hints:
-      l1: "清理/修复吸尘吹屑系统，更换异常钻咀，异常批次100%孔内检查/刷板后再送沉铜"
-      l2: "建立吸尘保养/孔内清洁开班点检表，沉铜前加严孔内抽检"
-      l3: "修订钻孔SOP，明确排屑能力与叠板数匹配及孔内清洁确认项"
-      l4: "Control Plan/PFMEA增加孔内清洁CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无铜渣类不良，沉铜前孔内抽检100%合格"
-      l2: "吸尘保养记录≥2周完整"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: drill_hole_offset
-    keywords: [孔偏, 孔位偏, 钻孔偏位, 孔位超差, 孔位不准]
-    processes: [钻孔, 机械钻孔, CNC]
-    defect_types: [尺寸]
-    domain_keywords: [孔偏, 孔位, 钻孔, 对位, 涨缩, CCD]
-    forbidden_terms: [PAD偏移, 字符, 钉床, 曝光曝反]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "钻孔孔位相对设计坐标超差，影响层间对准与装配"
-      l2: "钻孔机CCD对位/涨缩补偿未校准或叠板涨缩批次异常，当班首件未拦截"
-      l3: "Control Plan缺乏孔位全尺寸/X-RAY测量标准及超限停线规则"
-      l4: "PFMEA未将孔位精度纳入CCP及涨缩数据变更验证"
-    four_m1e:
-      - { dim: 机, check: 钻孔CCD对位/涨缩补偿/夹具, relevance: 高, basis: 品质分析-孔偏TOP8 }
-      - { dim: 料, check: 基板涨缩批次/TG一致性, relevance: 中, basis: 孔位偏差 }
-      - { dim: 法, check: 首件孔位/X-RAY全孔测量, relevance: 高, basis: 尺寸管控 }
-      - { dim: 法, check: 工程资料孔位公差与可制造性, relevance: 中, basis: 设计 }
-    why_seed:
-      - why: 为什么在{process}工序出现孔位偏位？（L1·【机】）
-        answer: 待结合不良率分析对位/涨缩导致孔位超差的机理
-        evidence: "[规则:孔偏+{process}]"
-      - why: 为什么CCD/涨缩补偿未能拦截？（L2·【机】）
-        answer: 待现场确认：CCD对位记录、涨缩数据、首件全孔测量结果
-        evidence: "[待现场确认:CCD/涨缩/孔位测量]"
-    d5_hints:
-      l1: "校准{process}钻孔CCD/涨缩补偿，首件全孔X-RAY/AOI测量合格后再量产"
-      l2: "建立孔位/涨缩开班点检与首件全孔确认表"
-      l3: "修订钻孔SOP，明确孔位测量标准与超限处置"
-      l4: "Control Plan/PFMEA孔位精度纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无孔偏类不良，首件全孔记录完整"
-      l2: "点检表≥2周完整"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: develop_residue
-    keywords: [显影不净, 显影不足, 显影残留, 残膜, 阻焊显影不净, 干膜残胶, 氧化显影, 焊盘氧化, 侧蚀过大, 返冲显影]
-    processes: [阻焊, 线路, 外层线路, 干膜, 显影]
-    defect_types: [外观]
-    domain_keywords: [显影, 残膜, 侧蚀, 氧化, 曝光能量, 黑油]
-    forbidden_terms: [钉床, 钻咀, 字符模糊]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}显影不彻底或侧蚀过大导致残膜/焊盘边缘油墨异常（阻焊/线路均适用，可致氧化、立碑或图形不良）"
-      l2: "曝光能量过高(如11格)漏虚光/薄板翘曲受光不均；显影液老化或私自返冲显影导致过度侧蚀/残膜"
-      l3: "【执行层】显影/曝光SOP缺能量窗口(如9-10格)、侧蚀切片标准(≤30μm)、显影液分析周期及禁止无记录返冲"
-      l4: "【管理层】PFMEA/Control Plan未将显影侧蚀、曝光能量与显影液分析纳入CCP及ECN横展"
-    four_m1e:
-      - { dim: 法, check: 显影液浓度/温度/时间/侧蚀量, relevance: 高, basis: A102氧化显影; PL0120291C侧蚀63μm }
-      - { dim: 法, check: 曝光能量/黑油吸光/薄板翘曲, relevance: 高, basis: A102-651-03694W40 }
-      - { dim: 机, check: 显影机喷嘴/过滤/循环, relevance: 高, basis: 显影设备 }
-      - { dim: 法, check: 禁止私自返冲/首件切片, relevance: 高, basis: PL0120291C }
-    why_seed:
-      - why: 为什么在{process}工序出现显影不净/氧化/侧蚀异常？（L1·【法】）
-        answer: 曝光能量/显影参数偏离工艺窗口，导致残膜未清除或侧蚀过大
-        evidence: "[规则:显影不净+{process}]"
-      - why: 为什么显影/曝光参数偏离窗口？（L2·【法】）
-        answer: 曝光能量过高、显影液超期未分析或私自返冲显影，当班未执行首件切片确认
-        evidence: "[待现场确认:曝光/显影/侧蚀记录]"
-    d5_hints:
-      l1: "降低曝光能量至规范窗口(如9-10格)；恢复显影参数并显影液分析；隔离异常批100%相关位复检，首件切片侧蚀≤30μm确认后再量产"
-      l2: "显影液分析/参数开班点检；AVI切屏1s；40倍CCD加检小焊盘/残膜位；禁止无记录返冲"
-      l3: "修订显影/曝光SOP，明确能量窗口、侧蚀标准与返冲禁令，完成培训考核"
-      l4: "Control Plan/PFMEA显影/曝光CCP及ECN横展至同工序"
-    d6_hints:
-      l1: "连续3批次无显影/氧化/残膜类不良，侧蚀切片记录合格"
-      l2: "显影液分析记录≥2周按周期完成，超差停线处置率100%"
-      l3: "SOP/WI受控发放，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常"
-
-  - id: plating_delamination
-    keywords: [分层, 板分层, 铜层分离, 沉铜分层, 层间分离, 分层起泡]
-    processes: [沉铜, 电镀, 层压, 压合]
-    defect_types: [外观, 电性]
-    domain_keywords: [分层, 沉铜, 结合力, 层间, 电镀]
-    forbidden_terms: [钉床, 字符, 阻焊起泡]
-    l_m1e: [机, 料, 法, 法]
-    layer_semantics:
-      l1: "层间或铜层与基材结合力不足导致分层/分离"
-      l2: "沉铜/电镀参数异常、孔壁清洁不足或压合热压窗口偏离导致结合力下降"
-      l3: "沉铜SOP缺乏孔壁微蚀/活化参数、结合力测试与首件切片量化标准"
-      l4: "PFMEA未将沉铜结合力/压合参数纳入CCP及材料变更验证"
-    four_m1e:
-      - { dim: 机, check: 沉铜线参数/孔壁清洁/微蚀, relevance: 高, basis: 品质分析-分层TOP9沉铜 }
-      - { dim: 料, check: 基板/PP批次/储存条件, relevance: 高, basis: 层间结合 }
-      - { dim: 法, check: 压合温度/压力/时间窗口, relevance: 中, basis: 层压工序 }
-      - { dim: 法, check: 沉铜前孔壁检验/刷板, relevance: 高, basis: 钻孔铜渣关联 }
-    why_seed:
-      - why: 为什么在{process}工序出现板分层/层间分离？（L1·【料】）
-        answer: 待结合不良率分析沉铜/压合结合力不足的机理
-        evidence: "[规则:分层+{process}]"
-      - why: 为什么沉铜/压合参数或孔壁状态异常？（L2·【机】）
-        answer: 待现场确认：沉铜参数、孔壁清洁、压合曲线与首件切片
-        evidence: "[待现场确认:沉铜/压合/切片]"
-    d5_hints:
-      l1: "恢复沉铜/电镀参数至规范，加强孔壁清洁，异常批次切片/结合力测试后再流转"
-      l2: "建立沉铜参数/孔壁检查开班点检表"
-      l3: "修订沉铜SOP，明确微蚀/活化窗口与首件切片标准"
-      l4: "Control Plan/PFMEA结合力纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无分层类不良，沉铜工序良率≥97%"
-      l2: "点检/切片记录≥2周完整"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: etch_unclean
-    keywords: [蚀刻不净, 蚀刻不足, 残铜, 线路缺口, 欠蚀, 铜残留]
-    processes: [蚀刻, 线路]
-    defect_types: [电性, 外观]
-    domain_keywords: [蚀刻, 残铜, 不净, 铜残留, 欠蚀]
-    forbidden_terms: [开路, 断线, 钉床, 字符]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "蚀刻速率不足或喷淋覆盖不均导致铜残留（欠蚀），存在短路风险"
-      l2: "{process}蚀刻时间/速度/药液浓度偏低或喷嘴堵塞，当班未识别"
-      l3: "蚀刻SOP缺乏药液分析周期、蚀刻速率窗口与首件残铜检查标准"
-      l4: "PFMEA未将蚀刻速率/药液维护纳入CCP"
-    four_m1e:
-      - { dim: 法, check: 蚀刻时间/速度/药液浓度, relevance: 高, basis: 蚀刻不净 }
-      - { dim: 机, check: 喷淋压力、喷嘴状态、传送速度, relevance: 高, basis: 蚀刻设备 }
-      - { dim: 料, check: 蚀刻液批次、添加量记录, relevance: 中, basis: 药液状态 }
-      - { dim: 环, check: 温度/循环过滤系统, relevance: 中, basis: 工艺环境 }
-    why_seed:
-      - why: 为什么在{process}工序出现蚀刻不净/残铜？（L1·【机】）
-        answer: 待结合不良率分析蚀刻不足导致铜残留的机理
-        evidence: "[规则:蚀刻不净+{process}]"
-      - why: 为什么蚀刻速率/覆盖不足？（L2·【法】）
-        answer: 待现场确认：蚀刻线参数、药液分析、喷嘴点检记录
-        evidence: "[待现场确认:蚀刻参数与药液分析]"
-    d5_hints:
-      l1: "恢复{process}蚀刻时间/速度/药液浓度至规范窗口，清理喷嘴，首件残铜检查合格后再量产"
-      l2: "建立蚀刻参数/药液分析开班点检表"
-      l3: "修订蚀刻SOP，明确蚀刻速率与残铜检查标准"
-      l4: "Control Plan/PFMEA蚀刻速率纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无残铜类不良，蚀刻工序良率≥98%"
-      l2: "药液分析记录≥2周按周期完成"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: solder_mask_defect
-    keywords: [阻焊不良, 油墨起泡, 油墨脱落, 阻焊杂质, 阻焊起泡, 绿油起泡, 气泡, 阻焊气泡]
-    processes: [阻焊, 绿油]
-    defect_types: [外观]
-    domain_keywords: [阻焊, 油墨, 起泡, 气泡, 绿油]
-    forbidden_terms: [钉床, 钻咀, 字符, 蚀刻]
-    l_m1e: [料, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}阻焊油墨局部起泡/气泡导致附着力或绝缘性下降"
-      l2: "油墨粘度/批次异常、预烤/后烤曲线偏离或印刷厚度不均导致气体 trapped"
-      l3: "阻焊SOP缺乏油墨粘度、烤板曲线与首件切片/附着力量化标准"
-      l4: "PFMEA未将阻焊油墨/固化曲线纳入CCP"
-    four_m1e:
-      - { dim: 料, check: 阻焊油墨粘度/批次、有效期, relevance: 高, basis: 油墨类异常 }
-      - { dim: 法, check: 印刷参数、预烤/后烤曲线, relevance: 高, basis: 阻焊工艺 }
-      - { dim: 机, check: 印刷机刮刀/网版状态, relevance: 中, basis: 印刷设备 }
-      - { dim: 人, check: 油墨使用前搅拌/脱泡规范, relevance: 中, basis: 操作规范 }
-    why_seed:
-      - why: 为什么在{process}工序出现阻焊起泡/气泡？（L1·【料】）
-        answer: 待结合不良率分析油墨/固化异常导致起泡的机理
-        evidence: "[规则:阻焊起泡+{process}]"
-      - why: 为什么油墨/烤板参数偏离规范？（L2·【法】）
-        answer: 待现场确认：油墨粘度测试、烤板曲线、网版与刮刀状态
-        evidence: "[待现场确认:油墨与固化记录]"
-    d5_hints:
-      l1: "更换异常油墨批次，恢复预烤/后烤曲线至规范，首件切片/附着力确认后再量产"
-      l2: "建立油墨粘度/烤板曲线开班点检表"
-      l3: "修订阻焊SOP/WI，明确油墨搅拌脱泡与烤板标准"
-      l4: "Control Plan/PFMEA阻焊油墨/固化纳入CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次无起泡类不良，阻焊工序良率≥97%"
-      l2: "点检记录≥2周完整"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-
-  - id: aoi_escape
-    keywords: [漏检, 流出, AOI漏, 检验漏, 撞断线, AOI撞断线, 断线流出, 批量撞断线]
-    processes: [AOI, 检验, 出货检验]
-    defect_types: [外观]
-    domain_keywords: [AOI, 漏检, 撞断, 断线, 检验, 流出]
-    forbidden_terms: [钉床, 树脂塞孔, 曝光曝反]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}AOI/检验程序未覆盖撞断线/断线类缺陷特征或设备状态异常导致不良流出"
-      l2: "AOI程序缺陷库/阈值设置不当、设备校准偏差或当班未执行首件/换型确认"
-      l3: "【执行层】AOI程序变更/新缺陷SOP缺乏验证、阈值评审与目检复核量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将AOI程序有效性/设备校准纳入CCP"
-    d5_hints:
-      l1: "立即隔离异常批次，100%相关位复检；暂停出货直至复检合格"
-      l2: "更新AOI程序/缺陷库并验证检出率；设备校准与光源/镜头点检"
-      l3: "修订AOI程序变更SOP，明确验证样本与阈值评审，完成培训考核"
-      l4: "Control Plan/PFMEA增加AOI程序/CCP并完成ECN横展"
-    d6_hints:
-      l1: "连续3批次无同类漏检/流出，复检记录完整"
-      l2: "AOI程序验证/设备校准记录≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: AOI程序/阈值、抽样方案, relevance: 高, basis: 检出/流出 }
-      - { dim: 机, check: AOI设备校准、光源/镜头, relevance: 高, basis: 检测设备 }
-      - { dim: 人, check: 检验员目检复核频次, relevance: 中, basis: 人工复核 }
-    why_seed:
-      - why: 为什么不良品未被{process}工序拦截而流出？（L1·【机】）
-        answer: AOI/检验程序未覆盖该缺陷特征或阈值设置不当
-        evidence: "[规则:漏检流出+{process}]"
-      - why: 为什么检验程序/阈值未覆盖？（L2·【法】）
-        answer: 待现场确认：AOI程序版本、缺陷库、当班检验记录
-        evidence: "[待现场确认:AOI程序与检验记录]"
-
-  # ── 失效案例预警报告 PCB Lesson Learn（2025/8）────────────────────────
-
-  - id: board_thickness_oversize
-    keywords: [板厚超差, 板厚偏大, 厚度超差, 板厚不合格, 厚度不合格, 板厚NG]
-    processes: [层压, 压合, 阻焊, 字符, 绿油]
-    defect_types: [尺寸]
-    domain_keywords: [板厚, 厚度, 超差, 测厚, 白油, 叠层]
-    forbidden_terms: [钉床, 钻孔, 曝光曝反]
-    l_m1e: [料, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}后实测板厚超出图纸/EQ标准（须明确量测是否含白油/字符层；压合叠层与成品总厚度定义不一致时以EQ为准）"
-      l2: "叠层设计/EQ厚度定义与现场量测口径不一致，或压合热压/阻焊/字符工艺参数偏离窗口导致总厚度超差"
-      l3: "【执行层】板厚评估SOP缺乏叠层/白油/字符厚度计入规则、EQ优先级及测厚点位/量具/是否含油墨层量化标准"
-      l4: "【管理层】PFMEA/Control Plan未将板厚测控、EQ变更验证与产线测厚口径统一纳入CCP"
-    d5_hints:
-      l1: "隔离异常批次，复核EQ/工艺单/客户图纸厚度定义与实测数据（含是否计油墨层），确认处置（返工/报废/特采）并通知客户"
-      l2: "统一测厚点位/量具/是否含油墨层口径，压合热压曲线恢复至规范窗口，首件复测3点以上板厚"
-      l3: "修订板厚评估与测厚SOP/WI，明确EQ优先级、白油/字符厚度计入规则与首件确认"
-      l4: "Control Plan/PFMEA板厚CCP更新并完成ECN横展至压合/阻焊/字符工序"
-    d6_hints:
-      l1: "连续3批次板厚在规范窗口内，测厚记录含点位/量具/是否含油墨层口径完整"
-      l2: "测厚口径统一稽核≥2周，EQ与实测偏差处置率100%"
-      l3: "SOP/WI受控发放，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常"
-    four_m1e:
-      - { dim: 法, check: 叠层设计/EQ确认/工艺单厚度标准优先级（含白油层）, relevance: 高, basis: LessonLearn-SPC133板厚超差 }
-      - { dim: 料, check: 整版白油/字符油墨厚度对总板厚贡献, relevance: 高, basis: 白油全覆盖结构 }
-      - { dim: 机, check: 卡尺/测厚仪量测方法是否含油墨层, relevance: 高, basis: 现场量测无法避开白油 }
-      - { dim: 环, check: 阻焊油墨厚度与焊盘高低差对SMT刷锡影响, relevance: 中, basis: 连锡/虚焊风险 }
-    why_seed:
-      - why: 为什么{process}工序后板厚超出图纸/EQ标准？（L1·【料】）
-        answer: 叠层/白油/字符厚度计入规则与EQ或客户图纸不一致，或压合后总厚度超差
-        evidence: "[规则:板厚超差+{process}]"
-      - why: 为什么厚度评估与量测口径不一致？（L2·【法】）
-        answer: EQ/工艺单未明确是否含油墨层，或现场卡尺/测厚仪点位与客户验收口径不一致
-        evidence: "[待现场确认:EQ工艺单与测厚记录]"
-      - why: 为什么板厚测控SOP/点检在该批次未能拦截？（L3·【法】）
-        answer: 【执行层】板厚评估SOP缺乏叠层/白油/字符厚度计入规则、EQ优先级及测厚点位/量具/是否含油墨层量化标准
-        evidence: "[待现场确认:测厚记录与SOP]"
-      - why: 为什么PFMEA/Control Plan未将板厚纳入CCP？（L4·【法】）
-        answer: 【管理层】PFMEA/Control Plan未将板厚测控、EQ变更验证与产线测厚口径统一纳入CCP
-        evidence: "[规则:board_thickness_oversize]"
-
-  - id: routing_oversize
-    keywords: [多锣, 板边缺损, 外形多锣, 锣带重叠, 局部尺寸偏小, 缺口, 板边缺口, 外形缺口, 锣型尺寸偏小, 尺寸偏大, 未锣到位, 断刀未补锣, 槽孔偏大, 槽孔漏锣, 漏锣, 槽孔长度偏大]
-    processes: [成型, CNC, 锣板, 铣边]
-    defect_types: [尺寸]
-    domain_keywords: [锣刀, 断刀, 补锣, 外形, 尺寸, 凹槽]
-    forbidden_terms: [涨缩, MARK点, 压合]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "成型锣切未到位或重复多锣导致外形/槽位尺寸超差"
-      l2: "断刀后未按流程补锣、锣刀路径重叠或精修刀具遗漏，当班首件/底板测量未拦截"
-      l3: "【执行层】成型断刀处理SOP/IPQC测量SOP缺乏补锣确认与全尺寸（含凹槽/槽孔长度）量化要求"
-      l4: "【管理层】Control Plan/PFMEA未将断刀补锣与外形全尺寸纳入CCP及ECN横展"
-    d5_hints:
-      l1: "隔离异常批次，按断刀/槽孔流程补锣或报废；首件/底板全尺寸（含槽孔长度/凹槽）复测合格后再流转"
-      l2: "梳理断刀处理流程并培训；底板抽检改为每轴1set全尺寸测量，槽孔位加测长度"
-      l3: "修订成型IPQC作业指导书（ZL-QD-IPQC-07），明确凹槽/全尺寸测量与断刀补锣"
-      l4: "Control Plan/PFMEA更新断刀与外形尺寸CCP并完成ECN"
-    d6_hints:
-      l1: "连续3批次外形全尺寸合格，断刀批次100%补锣记录完整"
-      l2: "断刀流程稽核≥2周，补锣确认率100%"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 断刀补锣流程/锣带程式/粗精锣路径, relevance: 高, basis: 13692456断刀未补锣; VW316锣型尺寸偏小 }
-      - { dim: 机, check: 锣刀寿命/自动检测/断刀报警, relevance: 高, basis: 品质分析-成型尺寸 }
-      - { dim: 法, check: 首件/底板全尺寸与凹槽位置测量, relevance: 高, basis: FQC未测凹槽流出 }
-      - { dim: 法, check: 3D测量程式（三点拟合 vs 点到点）, relevance: 中, basis: LessonLearn }
-    why_seed:
-      - why: 为什么{process}后外形/槽位尺寸超差？（L1·【机】）
-        answer: 待结合不良现象分析断刀/多锣/未锣到位机理
-        evidence: "[规则:外形尺寸+{process}]"
-      - why: 为什么断刀/锣带控制失效？（L2·【法】）
-        answer: 待现场确认：断刀记录、补锣确认、锣带版本、全尺寸测量
-        evidence: "[待现场确认:断刀/锣带/测量记录]"
-
-  - id: laser_carbon_microshort
-    keywords: [激光碳化, 碳化, 覆盖膜激光, CVL激光]
-    processes: [激光, 外形, FPC, 覆盖膜]
-    defect_types: [外观, 电性]
-    four_m1e:
-      - { dim: 机, check: 激光切割机能力/能量/速度参数, relevance: 高, basis: LessonLearn-FPC激光碳化 }
-      - { dim: 法, check: 黑色覆盖膜激光后清洁时效与SOP, relevance: 高, basis: 碳化物质未及时清理 }
-      - { dim: 料, check: 覆盖膜颜色（黑色）对碳化识别与清洁影响, relevance: 中, basis: 无法有效识别碳化程度 }
-      - { dim: 法, check: 线宽线距较小时是否改一字模成型, relevance: 中, basis: 样品阶段评估 }
-    why_seed:
-      - why: 为什么在{process}工序出现激光碳化或微短？
-        answer: 激光切割黑色覆盖膜/CVL产生碳化残留，清理不彻底或放置过久形成微短
-        evidence: "[规则:激光碳化+{process}]"
-      - why: 为什么碳化残留未有效去除？
-        answer: 待现场确认：激光参数、切割后清洁时效记录、电测/显微镜复测结果
-        evidence: "[待现场确认:激光参数与清洁记录]"
-
-  - id: stiffener_delamination
-    keywords: [加强板脱落, 钢片脱落, 补强脱落, 结合力下降, 钢片剥离]
-    processes: [贴合, 回流焊, SMT, FPC]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 料, check: 背胶胶系选型（丙烯酸 vs 索尼D3451-250等）, relevance: 高, basis: LessonLearn-FPC加强板脱落 }
-      - { dim: 法, check: 双85℃ 96H+静放2H剥离力测试要求, relevance: 高, basis: 样品评核标准 }
-      - { dim: 环, check: 胶膜储存湿度/吸湿控制, relevance: 中, basis: 丙烯酸吸湿后粘性衰减 }
-      - { dim: 机, check: 两次回流焊热历程对小面积钢片的影响, relevance: 中, basis: 电池板易聚热 }
-    why_seed:
-      - why: 为什么{process}后FPC加强板/钢片脱落或结合力下降？
-        answer: 背胶胶系不耐湿热/多次回流，或吸湿后粘性衰减导致剥离
-        evidence: "[规则:加强板脱落+{process}]"
-      - why: 为什么胶系或储存条件不满足要求？
-        answer: 待现场确认：胶膜型号与批次、剥离力测试报告、回流焊曲线及储存记录
-        evidence: "[待现场确认:胶膜与剥离力测试]"
-
-  - id: qr_code_defect
-    keywords: [二维码, 重码, 错码, 扫码不过, 二维码偏位, 二维码漏铜, 二维码等级, 二维码缺损]
-    processes: [字符, 喷码, 镭雕, 丝印, 激光]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 法, check: 喷码防重码/联网防呆、程序变动首中末件检验, relevance: 高, basis: LessonLearn-二维码异常 }
-      - { dim: 机, check: 喷码延时/激光能量速度/标刻深度参数文件化, relevance: 高, basis: 漏铜与等级不足 }
-      - { dim: 法, check: 二维码等级AB级要求、过炉2次(维修3次)后复测, relevance: 高, basis: 客户二维码标准 }
-      - { dim: 人, check: SET/PCS设定核对、空格大小写检测、全检SET二维码, relevance: 高, basis: 设定失误与漏检 }
-      - { dim: 法, check: 二维码位置设计是否考虑丝印/制程偏差, relevance: 中, basis: 偏位案例 }
-    why_seed:
-      - why: 为什么在{process}工序出现二维码{abnormal}？
-        answer: 喷码/激光参数或防呆设置不当，或二维码位置超出制程能力导致偏位/漏铜/等级不足
-        evidence: "[规则:二维码异常+{process}]"
-      - why: 为什么参数/防呆/位置控制失效？
-        answer: 待现场确认：喷码/激光参数文件、防重码设置、等级测试报告、首件全SET扫码记录
-        evidence: "[待现场确认:二维码参数与等级测试]"
-
-  - id: film_imprint
-    keywords: [菲林印, 块状菲林印, 板面菲林印, 菲林擦花, 菲林擦伤, 菲林划伤, 定位菲林擦花]
-    processes: [阻焊, 曝光, 绿油, 线路, 外层线路, 干膜]
-    defect_types: [外观]
-    domain_keywords: [菲林, 擦花, 擦伤, 菲林印, 对位, 曝光]
-    forbidden_terms: [钉床, 钻咀, 钻孔, 漏钻, 树脂塞孔]
-    l_m1e: [法, 机, 法, 法]
-    layer_semantics:
-      l1: "{process}菲林/干膜在搬运、对位或周转过程中机械擦碰导致图形损伤、擦痕或异物转移"
-      l2: "【机】菲林台面/周转架防护设计存在缺陷（缺乏专用防护垫/存在毛刺风险点），且点检标准未明确针对物理损伤的检查要求"
-      l3: "【执行层】菲林搬运/对位SOP缺乏防护垫使用、清洁频次与双人复核量化标准，导致操作依据模糊"
-      l4: "【管理层】PFMEA/Control Plan未将菲林保护与版本/方向管控纳入关键过程控制（CCP/OPC）及变更验证"
-    d5_hints:
-      l1: "菲林工位加装防擦碰保护条/专用周转架与机械限位，规范取放路径；换型首件图形确认后再量产（工程防错为主）"
-      l2: "菲林工位增加防护垫/周转架与取放规范培训，每班开班清洁台面/手套并记录"
-      l3: "修订{process}菲林搬运/对位SOP/WI，明确防护、清洁与首件确认标准，完成培训考核"
-      l4: "更新Control Plan/PFMEA，菲林保护纳入关键过程控制并完成ECN横展至同工序"
-    d6_hints:
-      l1: "连续3批次无菲林擦花/损伤，首件图形确认记录完整"
-      l2: "菲林工位清洁/防护稽核≥2周，违规处置率100%"
-      l3: "SOP/WI受控发放，双人复核记录连续3批完整"
-      l4: "Control Plan/PFMEA/ECN已生效，关键过程控制监控连续3批无异常"
-    four_m1e:
-      - { dim: 法, check: 菲林取放/搬运动作与防护SOP, relevance: 高, basis: 菲林擦花客诉 }
-      - { dim: 法, check: 菲林周转防护/存放/对位SOP, relevance: 高, basis: LessonLearn-菲林印 }
-      - { dim: 法, check: 曝光方式（LDI vs 菲林）、预烤/静止时间, relevance: 高, basis: LessonLearn-菲林印 }
-      - { dim: 机, check: 菲林对位/安装工位防擦碰装置, relevance: 中, basis: 对位周转 }
-    why_seed:
-      - why: 为什么在{process}工序出现菲林擦花/菲林印？（L1·【法】）
-        answer: 菲林/干膜搬运、对位或周转过程中防护不足导致机械擦碰或图形损伤
-        evidence: "[规则:菲林擦花+{process}]"
-      - why: 为什么菲林保护/对位流程未能拦截？（L2·【机】）
-        answer: 菲林台面/周转架防护设计存在缺陷，且点检标准未明确针对物理损伤的检查要求
-        evidence: "[待现场确认:菲林搬运/对位/清洁记录]"
-
-  - id: solder_mask_step_height
-    keywords: [高低差, 焊盘高低, SMT连锡, 拒焊, 上锡不良, 最小焊盘, 掉油上锡, 固定位掉油, 上锡]
-    processes: [阻焊, 绿油, SMT, FQC]
-    defect_types: [外观, 尺寸]
-    domain_keywords: [高低差, 上锡, 掉油, 连锡, 拒焊, 阻焊]
-    forbidden_terms: [钉床, 钻孔, 树脂塞孔]
-    l_m1e: [料, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}阻焊油墨局部偏厚/高低差或掉油导致SMT上锡异常（连锡/虚焊/拒焊）"
-      l2: "厚铜两次印刷/网目选择不当、返工加印或最小焊盘位置油墨厚度超出工艺窗口"
-      l3: "【执行层】阻焊厚度SOP缺乏最小焊盘切片标准、网目/印刷次数与返工加印量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将阻焊厚度/高低差纳入CCP"
-    d5_hints:
-      l1: "隔离异常批次；最小焊盘位置切片确认厚度，调整网目/印刷参数或返工处置"
-      l2: "建立阻焊厚度/高低差开班点检与首件切片记录"
-      l3: "修订阻焊SOP/WI，明确最小焊盘厚度标准与返工加印规则"
-      l4: "Control Plan/PFMEA阻焊厚度CCP更新并完成ECN"
-    d6_hints:
-      l1: "连续3批次最小焊盘高低差合格，SMT上锡无异常"
-      l2: "点检/切片记录≥2周完整"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 阻焊厚度管控标准（含最小焊盘位置）, relevance: 高, basis: LessonLearn-最小焊盘高低差 }
-      - { dim: 法, check: 厚铜两次印刷/网框网目与返工加印控制, relevance: 高, basis: 厚度超出管控 }
-      - { dim: 料, check: 整版白油结构对总油墨厚度影响, relevance: 中, basis: 上海结构案例 }
-      - { dim: 机, check: 阻焊首件及出货切片高低差监控, relevance: 高, basis: 知识沉淀 }
-    why_seed:
-      - why: 为什么在{process}工序最小焊盘出现高低差导致SMT连锡/拒焊？
-        answer: 阻焊油墨局部偏厚形成台阶，影响刷锡量——过高连锡、过低虚焊
-        evidence: "[规则:焊盘高低差+{process}]"
-      - why: 为什么阻焊厚度在最小焊盘超标？
-        answer: 待现场确认：最小焊盘切片厚度、网目/印刷次数、厚铜工艺及返工加印记录
-        evidence: "[待现场确认:阻焊切片与印刷参数]"
-
-  - id: drill_miss
-    keywords: [漏钻, 掉刀, 断刀, 钻孔不良, 孔位漏, 未钻孔, 少孔, 树脂塞孔漏钻, 塞孔漏钻]
-    processes: [钻孔, 机械钻孔, CNC]
-    defect_types: [外观, 尺寸]
-    domain_keywords: [漏钻, 掉刀, 断刀, 钻咀, 主轴, 刀具寿命, 钻孔, 孔位]
-    forbidden_terms: [钉床, PIN针, 曝光对位, PAD偏移, Mark对位, 菲林]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "{process}钻机掉刀/断刀或钻咀异常导致孔位漏加工或未完整钻孔"
-      l2: "钻咀寿命超限或主轴/夹头状态异常，当班点检与换刀流程未能识别并拦截"
-      l3: "【执行层】换刀/点检SOP及MES刀具计数、超限锁机规则未量化或未有效联动，导致超限仍继续加工"
-      l4: "【管理层】PFMEA/Control Plan未将钻咀寿命与MES防错纳入CCP管控、变更验证及ECN横展"
-    d5_hints:
-      l1: "更换异常钻咀并校验{process}主轴同心度/夹头压力，首件100%AOI/X-RAY全孔确认合格后再量产"
-      l2: "建立钻咀寿命/主轴/夹头开班点检表，MES刀具计数按批次重置并核对逻辑，超差立即停机换刀并记录"
-      l3: "IT/设备/MES联合配置刀具寿命阈值与超限锁机/报警逻辑，完成参数文件化、权限管控与上线验证"
-      l4: "更新Control Plan/PFMEA，将钻咀寿命纳入CCP并规定MES防错功能验证要求，完成ECN横展至同工序"
-    d6_hints:
-      l1: "连续3批次或累计≥500片无漏钻/掉刀，AOI/X-RAY全孔检出率100%，首件/换型记录完整"
-      l2: "点检表运行≥2周，MES计数与实物钻咀寿命偏差≤1孔，超差停机换刀处置率100%"
-      l3: "模拟刀具寿命超限输入，MES触发锁机/报警且设备无法继续钻孔，IT/MES联调测试记录归档"
-      l4: "Control Plan/PFMEA/ECN已批准生效，CCP监控记录连续3批无异常，横展确认记录齐全"
-    four_m1e:
-      - { dim: 机, check: 钻咀磨损/寿命、主轴同心度、夹头压力, relevance: 高, basis: 钻孔掉刀/漏钻 }
-      - { dim: 法, check: 刀具寿命计数/MES换刀标准、钻速进刀参数, relevance: 高, basis: 钻孔工艺 }
-      - { dim: 法, check: 换刀/开班点检SOP与异常上报记录, relevance: 中, basis: 4M1E标准项 }
-      - { dim: 法, check: Control Plan/CCP防错联动与ECN验证, relevance: 高, basis: 体系防错 }
-    why_seed:
-      - why: 为什么在{process}工序出现漏钻/掉刀？
-        answer: 钻机掉刀、断刀或钻咀异常导致孔位漏加工
-        evidence: "[规则:漏钻+{process}]"
-      - why: 为什么掉刀/钻咀异常未被当班识别？
-        answer: 待现场确认：钻咀寿命记录、主轴/夹头点检、换刀标准执行情况
-        evidence: "[待现场确认:钻咀寿命与主轴点检]"
-
-  - id: resin_plug_defect
-    keywords: [树脂塞孔空洞, 漏树脂塞孔, 整板漏树脂塞孔, 树脂塞孔漏, 塞孔空洞, 塞孔不良, 树脂塞不满]
-    processes: [树脂塞孔, 电镀, 层压, 压合]
-    defect_types: [外观, 电性]
-    domain_keywords: [树脂, 塞孔, 空洞, 漏塞, 真空, 油墨]
-    forbidden_terms: [钉床, 曝光曝反, 菲林擦花]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}树脂塞孔填充不足/空洞或漏塞导致孔内树脂缺失（MES数量为空时仍须按在制/库存范围100%排查）"
-      l2: "塞孔设备真空/压力/油墨粘度偏离窗口，或网版/刮刀状态异常导致局部未塞满"
-      l3: "【执行层】树脂塞孔SOP缺乏真空度/压力/油墨粘度与首件切片/透光检查量化标准"
-      l4: "【管理层】PFMEA/Control Plan未将树脂塞孔参数与首件确认纳入CCP"
-    d5_hints:
-      l1: "隔离异常批次，100%相关孔位检查/补塞（数量登记缺失时按在制/WIP范围全量排查）；恢复真空/压力/油墨参数至规范，首件确认后再量产"
-      l2: "建立树脂塞孔开班点检表（真空/压力/油墨粘度/网版状态）"
-      l3: "修订树脂塞孔SOP/WI，明确首件切片/透光确认标准，完成培训考核"
-      l4: "Control Plan/PFMEA树脂塞孔CCP更新并完成ECN横展"
-    d6_hints:
-      l1: "连续3批次无树脂塞孔空洞/漏塞，首件确认记录完整"
-      l2: "点检表运行≥2周，参数超差处置率100%"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 真空度/压力/塞孔设备状态, relevance: 高, basis: 树脂塞孔空洞客诉 }
-      - { dim: 法, check: 树脂油墨粘度/批次/搅拌脱泡, relevance: 高, basis: 塞孔工艺 }
-      - { dim: 机, check: 网版/刮刀/塞孔对准, relevance: 高, basis: 局部漏塞 }
-      - { dim: 法, check: 首件切片/透光/显微镜确认, relevance: 高, basis: 检验标准 }
-    why_seed:
-      - why: 为什么在{process}工序出现树脂塞孔空洞/漏塞？（L1·【机】）
-        answer: 待结合不良率分析真空/压力/油墨参数导致填充不足的机理
-        evidence: "[规则:树脂塞孔+{process}]"
-      - why: 为什么塞孔工艺参数/设备状态偏离窗口？（L2·【法】）
-        answer: 待现场确认：真空/压力记录、油墨粘度、网版状态与首件确认
-        evidence: "[待现场确认:树脂塞孔参数与首件]"
-
-  - id: via_plating_defect
-    keywords: [过孔不良, 导通NG, 孔铜不良, 万孔测试, 过孔导通]
-    processes: [电镀, 钻孔, 层压, 压合]
-    defect_types: [电性]
-    four_m1e:
-      - { dim: 法, check: 镀铜工序参数与周期性万孔测试, relevance: 高, basis: LessonLearn-过孔不良 }
-      - { dim: 机, check: 钻孔孔径/孔壁质量、钻咀磨损, relevance: 高, basis: 钻孔工序管控 }
-      - { dim: 料, check: 电镀药水咬蚀/添加量, relevance: 中, basis: 药水咬蚀 }
-      - { dim: 法, check: 四线测试参数合理性（勿放松误判）, relevance: 高, basis: 开发标准要求 }
-      - { dim: 法, check: 层压压实程度, relevance: 中, basis: 层压未压实 }
-    why_seed:
-      - why: 为什么在{process}工序出现过孔不良导致导通NG？
-        answer: 孔铜不足、孔壁损伤或层压缺陷导致过孔电阻/导通异常
-        evidence: "[规则:过孔不良+{process}]"
-      - why: 为什么镀铜/钻孔/层压控制失效？
-        answer: 待现场确认：万孔测试报告、镀铜参数、钻孔记录、四线测试参数
-        evidence: "[待现场确认:万孔与电镀记录]"
-
-  - id: release_liner_residue
-    keywords: [离型膜残留, 离型纸残留, 补强分离, 离型纸]
-    processes: [贴合, SMT, 烘烤, FPC]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 人, check: 离型纸撕取动作规范与全检确认, relevance: 高, basis: LessonLearn-离型膜残留 }
-      - { dim: 法, check: FR4镂空支撑面积设计是否足够, relevance: 高, basis: 支撑力不足易残留 }
-      - { dim: 法, check: 透明离型纸目视检出方案（垫片色差/假压后全检）, relevance: 中, basis: 无法目视检出 }
-    why_seed:
-      - why: 为什么{process}后FPC离型膜/离型纸残留导致补强分离？
-        answer: 撕离型纸动作不规范或FR4镂空支撑不足，透明离型纸未能有效检出
-        evidence: "[规则:离型膜残留+{process}]"
-      - why: 为什么装配或设计控制不足？
-        answer: 待现场确认：离型纸撕取SOP、FR4镂空设计、假压后全检记录
-        evidence: "[待现场确认:离型纸作业与全检]"
-
-  - id: salt_spray_fail
-    keywords: [盐雾不过, 盐雾测试, 盐雾不合格]
-    processes: [电镀, 镍金, 表面处理]
-    defect_types: [外观, 电性]
-    four_m1e:
-      - { dim: 法, check: 镍厚/金厚工艺参数与检验, relevance: 高, basis: LessonLearn-金手指盐雾 }
-      - { dim: 法, check: 焊盘到边安全距离/四周包裹设计评核, relevance: 高, basis: 设计不合理 }
-      - { dim: 料, check: 电镀药水批次与添加记录, relevance: 中, basis: 镍厚不合格 }
-    why_seed:
-      - why: 为什么{process}后金手指/厚金制品盐雾测试不合格？
-        answer: 镍厚不足或焊盘到边距离过近未包裹，导致盐雾侵蚀
-        evidence: "[规则:盐雾不过+{process}]"
-      - why: 为什么电镀或设计未满足盐雾要求？
-        answer: 待现场确认：镍厚金厚测量、焊盘到边距离、盐雾测试条件与评核记录
-        evidence: "[待现场确认:电镀厚度与设计评核]"
-
-  - id: edge_exposed_copper
-    keywords: [侧边露铜, 板边露铜, 外形露铜, 板边铜皮]
-    processes: [成型, CNC, 锣板]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 法, check: 铜皮与外形安全距离/EQ确认, relevance: 高, basis: LessonLearn-pcb侧边露铜 }
-      - { dim: 料, check: 产品涨缩与CNC锣带资料匹配, relevance: 高, basis: 涨缩管控 }
-      - { dim: 机, check: 锣机刀径/设备状态、板翘影响, relevance: 中, basis: 锣机异常 }
-      - { dim: 法, check: 工艺边到铜皮距离是否严于PCS内, relevance: 中, basis: 知识沉淀 }
-    why_seed:
-      - why: 为什么在{process}工序出现PCB侧边/板边露铜？
-        answer: 外形锣切时铜皮与外形安全距离不足，或涨缩导致锣带与实物不匹配
-        evidence: "[规则:侧边露铜+{process}]"
-      - why: 为什么设计或涨缩控制失效？
-        answer: 待现场确认：EQ安全距离、涨缩数据、锣带版本及首件板边检查
-        evidence: "[待现场确认:外形EQ与涨缩记录]"
-
-  - id: osp_reflow_fail
-    keywords: [OSP拒焊, OSP不耐, 二次SMT, osp膜破坏, OSP氧化]
-    processes: [OSP, 表面处理, SMT]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 料, check: OSP药水品牌/耐高温次数/储存时限, relevance: 高, basis: LessonLearn-OSP拒焊 }
-      - { dim: 法, check: 两面贴件/二次回流对OSP膜完整性影响, relevance: 高, basis: 膜被破坏 }
-      - { dim: 环, check: 软板上线前烘烤除湿规范, relevance: 中, basis: 烘烤后打件 }
-    why_seed:
-      - why: 为什么{process}后OSP表面处理导致SMT拒焊？
-        answer: OSP药水选型不当或二次回流/储存超期导致保护膜破坏
-        evidence: "[规则:OSP拒焊+{process}]"
-      - why: 为什么OSP膜未能承受制程要求？
-        answer: 待现场确认：OSP品牌型号、储存时间、回流次数及上线烘烤记录
-        evidence: "[待现场确认:OSP药水与储存记录]"
-
-  - id: mask_exposed_copper
-    keywords: [板面露铜, 假性漏铜, 阻焊漏铜, 阻焊假性, PAD露铜, 定位露铜, 掉油露铜, VIA孔露铜, 过孔发红, 过孔掉油, 掉油]
-    processes: [阻焊, 绿油, 曝光, FQC]
-    defect_types: [外观]
-    domain_keywords: [露铜, 掉油, 曝光, 异物, VIA, 结合力, 水气]
-    forbidden_terms: [钉床, 钻孔毛刺, 字符模糊]
-    l_m1e: [机, 环, 法, 法]
-    layer_semantics:
-      l1: "阻焊油墨未覆盖或脱落导致铜面暴露（含VIA孔位过孔掉油、定位点状露铜）"
-      l2: "曝光台面异物遮挡未光聚合/磨板后>VIA吸水/丝印台面油渣静电反粘，或防焊前处理停放超时"
-      l3: "【执行层】曝光清洁频率、磨板后48H二次磨板标识、丝印/FQC台面检查及补油标准未量化"
-      l4: "【管理层】PFMEA/Control Plan未将曝光台面清洁/VIA孔水气/检验台5S纳入CCP及ECN横展"
-    d5_hints:
-      l1: "提高曝光台面清洁频率（如60→50PNL/次），磨板超48H二次磨板；隔离在制WIP与异常批100%过孔/VIA/定位点掉油位检查；已登记出货按客户范围加严复检"
-      l2: "丝印机台每班清洁；检验台禁止混放修理油墨；AVI切屏0.5s→1s；FQC补油后100%二次AVI"
-      l3: "修订阻焊曝光/丝印SOP；FQC补油技能培训；返工板100%二次AVI"
-      l4: "Control Plan/PFMEA露铜相关CCP及ECN横展"
-    d6_hints:
-      l1: "连续3批次无露铜/掉油，台面清洁记录完整"
-      l2: "磨板时间标识与48H管控记录≥2周"
-      l3: "SOP/WI受控，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    via_focus_keywords: [过孔, VIA, Via, via, 掉油]
-    layer_semantics_via:
-      l1: "阻焊油墨在VIA/过孔位未覆盖或结合力不足导致掉油露铜"
-      l2: "磨板后VIA孔残留水气/有机物未烘干即进入阻焊曝光，或超48H未二次磨板，VIA位油墨附着力不足"
-      l3: "【执行层】磨板后48H二次磨板标识、VIA孔烘干/抽检及前处理药水浓度/烘干窗口未量化"
-      l4: "【管理层】PFMEA/Control Plan未将VIA孔水气/48H磨板管控纳入CCP及ECN横展"
-    d5_hints_via:
-      l1: "磨板超48H批次100%二次磨板；VIA孔烘干/抽检合格后再曝光；异常批100%过孔位显微或切片确认"
-      l2: "前处理药水浓度/烘干温度/时间恢复至工艺窗口；曝光台面清洁频率固化（如每50PNL/次）"
-      l3: "修订阻焊前处理/VIA管控SOP，明确48H标识、VIA抽检与药水窗口，完成培训考核"
-      l4: "Control Plan/PFMEA VIA孔水气/48H磨板CCP更新并ECN横展"
-    d6_hints_via:
-      l1: "连续3批次过孔/VIA位无掉油，不良率较改善前下降≥50%，VIA烘干/二次磨板记录完整"
-      l2: "48H磨板管控与药水窗口稽核≥2周，VIA切片/显微确认记录完整"
-      l3: "SOP/WI受控发放，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    why_seed_via:
-      - why: 为什么在{process}工序出现过孔/VIA掉油？（L1·【机】）
-        answer: VIA/过孔位阻焊油墨未覆盖或结合力不足导致掉油露铜
-        evidence: "[规则:过孔掉油+{process}]"
-      - why: 为什么VIA孔水气/磨板时序管控失效？（L2·【环】）
-        answer: 磨板后VIA孔残留水气/有机物未烘干即曝光，或超48H未二次磨板
-        evidence: "[待现场确认:磨板时间/VIA烘干/药水窗口]"
-      - why: 为什么48H磨板/VIA管控SOP在该批次未生效？（L3·【法】）
-        answer: 【执行层】磨板后48H标识、VIA孔烘干/抽检及前处理药水窗口未量化到SOP
-        evidence: "[待现场确认:执行层点检记录]"
-      - why: 为什么PFMEA/Control Plan未将VIA风险纳入CCP？（L4·【法】）
-        answer: 【管理层】PFMEA/Control Plan未将VIA孔水气/48H磨板管控纳入CCP
-        evidence: "[规则:mask_exposed_copper]"
-    four_m1e:
-      - { dim: 机, check: 曝光台面清洁频率/异物遮挡, relevance: 高, basis: S734EZ079BB露铜-曝光台面异物 }
-      - { dim: 环, check: 磨板后停放时间/VIA孔水气/48H二次磨板, relevance: 高, basis: SPA579-1 VIA吸水掉油 }
-      - { dim: 机, check: 丝印台面清洁/油渣静电反粘, relevance: 高, basis: M47-409A/M59-677A }
-      - { dim: 法, check: FQC补油/AVI复检/检验台5S, relevance: 高, basis: 多份8D流出原因 }
-    why_seed:
-      - why: 为什么在{process}工序出现露铜/过孔掉油？（L1·【机】）
-        answer: 阻焊油墨未覆盖或脱落导致铜面暴露（含VIA孔位过孔掉油、定位点状露铜）
-        evidence: "[规则:露铜+{process}]"
-      - why: 为什么曝光/前处理/台面控制失效？（L2·【环】）
-        answer: 曝光台面异物遮挡未光聚合/磨板后VIA吸水/丝印台面油渣静电反粘，或防焊前处理停放超时
-        evidence: "[待现场确认:曝光/磨板/台面/AVI]"
-      - why: 为什么曝光清洁/磨板/VIA水气管控在该批次出现偏差？（L3·【法】）
-        answer: 【执行层】曝光清洁频率、磨板后48H二次磨板标识、丝印/FQC台面检查及补油标准未量化
-        evidence: "[待现场确认:执行层点检记录]"
-      - why: 为什么PFMEA/Control Plan未能将风险纳入CCP？（L4·【法】）
-        answer: 【管理层】PFMEA/Control Plan未将曝光台面清洁/VIA孔水气/检验台5S纳入CCP及ECN横展
-        evidence: "[规则:mask_exposed_copper]"
-
-  - id: gold_finger_appearance
-    keywords: [金手指, 金手指残胶, 金手指脏污, 金手指凹坑, 金手指擦花, 测试针印]
-    processes: [电镀, 贴胶, SMT, 镍金]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 人, check: 搬运/周转防擦花规范, relevance: 高, basis: LessonLearn-金手指外观 }
-      - { dim: 料, check: 高温胶带选型（回流后残胶）, relevance: 高, basis: SMT撕胶残胶 }
-      - { dim: 机, check: 性能测试针压/针印控制, relevance: 中, basis: 测试针印 }
-      - { dim: 法, check: 项目前期外观看板（0缺陷要求）, relevance: 中, basis: 知识沉淀 }
-    why_seed:
-      - why: 为什么在{process}工序出现金手指外观不良（脏污/残胶/针印）？
-        answer: 搬运擦花、高温胶带残胶或测试针印超出外观标准
-        evidence: "[规则:金手指外观+{process}]"
-      - why: 为什么防护或胶带/测试控制不足？
-        answer: 待现场确认：高温胶带型号、跟线外观记录、测试针压设定
-        evidence: "[待现场确认:金手指外观与贴胶记录]"
-
-  - id: white_ink_missing
-    keywords: [白油缺失, 文字缺失, 字符缺失, 白油漏印, 字符漏印, 漏印]
-    processes: [字符, 丝印, 喷印]
-    defect_types: [外观]
-    domain_keywords: [白油, 字符, 漏印, 喷印, 网版]
-    forbidden_terms: [钉床, 钻孔, 树脂塞孔]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "{process}字符/白油局部漏印导致标识缺失"
-      l2: "喷咀堵塞、气压不稳定/含水汽或网版脏污导致局部未印着"
-      l3: "【执行层】字符印刷SOP缺乏喷咀/气压/干燥机点检与网版清洁频次量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将字符印刷设备状态与AVI复检纳入CCP"
-    d5_hints:
-      l1: "清洁/更换喷咀与网版，确认气压/干燥机正常，首件100%字符完整性目检+AVI确认后再量产"
-      l2: "建立字符印刷开班点检表（喷咀/气压/网版/干燥机），AVI与目检项目对照一致"
-      l3: "修订字符SOP/WI，明确漏印判定标准、AVI与目检项目一致性，完成培训考核"
-      l4: "Control Plan/PFMEA字符印刷CCP更新并完成ECN"
-    d6_hints:
-      l1: "连续3批次无字符漏印，首件确认记录完整"
-      l2: "点检表运行≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 喷咀堵塞/气压稳定性/空气干燥, relevance: 高, basis: LessonLearn-PCB白油缺失 }
-      - { dim: 机, check: 网版印刷脏污与清洁频率, relevance: 高, basis: 网版脏污 }
-      - { dim: 法, check: AVI与人工复检项目一致性, relevance: 高, basis: AVI判NG未纳入复检 }
-    why_seed:
-      - why: 为什么在{process}工序出现白油/字符缺失？（L1·【机】）
-        answer: 喷咀堵塞、气压含水汽或网版脏污导致局部漏印
-        evidence: "[规则:白油缺失+{process}]"
-      - why: 为什么印刷/喷印设备状态异常？（L2·【机】）
-        answer: 待现场确认：喷咀清洁记录、气压干燥机、AVI与目检项目对照
-        evidence: "[待现场确认:字符印刷与AVI记录]"
-
-  - id: fpc_pilot_hole_block
-    keywords: [定位孔堵, 堵孔, 半孔, 定位孔偏小, 孔未冲透]
-    processes: [冲切, 外形, FPC, 模具]
-    defect_types: [尺寸, 外观]
-    four_m1e:
-      - { dim: 机, check: 模具下压深度量化（白纸试冲/冲针深入下模）, relevance: 高, basis: LessonLearn-FPC定位孔堵 }
-      - { dim: 法, check: AVI覆盖定位孔/颜色对比（白纸/异色垫片）, relevance: 高, basis: 黑色覆盖膜目视难检 }
-      - { dim: 法, check: 测试架定位针尺寸拦截半孔, relevance: 中, basis: 成品测试拦截 }
-      - { dim: 机, check: 1冲1set冲切深度与覆盖膜落料, relevance: 高, basis: 冲切临界点 }
-    why_seed:
-      - why: 为什么在{process}工序FPC定位孔堵孔或半孔？
-        answer: 模具下压深度不足导致未完全冲透，或黑色覆盖膜与台面/AVI背景同色漏检
-        evidence: "[规则:定位孔堵孔+{process}]"
-      - why: 为什么模具或检验未能拦截？
-        answer: 待现场确认：模具试冲记录、AVI参数、测试架定位针全尺寸测量
-        evidence: "[待现场确认:模具与AVI检验记录]"
-
-  - id: copper_debris_contamination
-    keywords: [铜丝, 异物短路, 铜屑, 异物凸起, 反粘板面, 板面异物, 油墨渣, 异物]
-    processes: [阻焊, 丝印, 线路, 成品, FQC]
-    defect_types: [电性, 外观]
-    domain_keywords: [异物, 油墨渣, 刮刀, 网版, AVI]
-    forbidden_terms: [钉床, 钻孔]
-    l_m1e: [环, 机, 法, 法]
-    layer_semantics:
-      l1: "板面/PAD边缘附着异物（油墨渣、铜屑等）影响外观或焊接"
-      l2: "网版框/刮刀柄油墨渣长期未清洁掉落；AVI切屏0.5s过快；返修板未二次AVI"
-      l3: "每班7:40停机清洁刮刀/网框、AVI停留≥1s及返修二次AVI未写入SOP"
-      l4: "PFMEA未将机台清洁频率与AVI参数纳入CCP"
-    d5_hints:
-      l1: "更换刮刀柄；每班固定时间清洁网版框/刮刀；返修板100%二次AVI"
-      l2: "AVI切屏0.5s→1s并密码锁定；VRS→修理→二次AVI→VRS流程固化"
-      l3: "修订ZL-PD-FQC-11成品外观检查机作业指导书"
-      l4: "Control Plan/PFMEA清洁/AVI CCP及ECN"
-    d6_hints:
-      l1: "连续3批次无异物流出，二次AVI记录完整"
-      l2: "清洁点检表≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 环, check: 网版框/刮刀柄油墨渣清洁(每班7:40), relevance: 高, basis: M59-677A-MP异物8D }
-      - { dim: 法, check: AVI切屏时间/二次AVI/VRS流程, relevance: 高, basis: M59-677A流出 }
-      - { dim: 环, check: 阻焊无尘区粘尘纸/台面吸尘, relevance: 高, basis: LessonLearn }
-      - { dim: 法, check: 检验台5S/不良板专区, relevance: 中, basis: PL0155380B板面异物 }
-    why_seed:
-      - why: 为什么板面出现异物？（L1·【环】）
-        answer: 待分析油墨渣/铜屑掉落或反粘机理
-        evidence: "[规则:板面异物+{process}]"
-      - why: 为什么清洁/AVI未拦截？（L2·【法】）
-        answer: 待现场确认：刮刀清洁记录、AVI参数、二次AVI记录
-        evidence: "[待现场确认:清洁/AVI记录]"
-
-  - id: inner_layer_open_short
-    keywords: [内层开路, 干膜屑, 曝光框异物, 干膜尺寸不符, 玻璃框清洁]
-    processes: [曝光, 线路, 内层, 干膜]
-    defect_types: [电性]
-    four_m1e:
-      - { dim: 人, check: 曝光前取放板是否剐伤内层油墨, relevance: 高, basis: LessonLearn-内层开路 }
-      - { dim: 环, check: 曝光框/玻璃框周边干膜碎屑清洁, relevance: 高, basis: 干膜屑飘落 }
-      - { dim: 法, check: 工单干膜尺寸与样品一致、无尘室稽核, relevance: 高, basis: 干膜尺寸不符 }
-      - { dim: 机, check: 全自动曝光机替代人工取放（MI指定）, relevance: 中, basis: 纠正措施 }
-    why_seed:
-      - why: 为什么在{process}工序出现内层开路或短路？
-        answer: 曝光前板面油墨被剐伤，或曝光框干膜碎屑飘落粘附导致蚀刻异常
-        evidence: "[规则:内层开短路+{process}]"
-      - why: 为什么曝光区清洁或作业控制失效？
-        answer: 待现场确认：曝光框清洁记录、干膜规格、取放板方式及QE稽核
-        evidence: "[待现场确认:曝光清洁与干膜记录]"
-
-  - id: micro_open_crack
-    keywords: [微开路, 微开, 线路裂纹, 阻值不稳定, 时断时续]
-    processes: [层压, 外形, 包装, 返直]
-    defect_types: [电性]
-    four_m1e:
-      - { dim: 机, check: 板翘返直机使用规范（BYD产品禁用评估）, relevance: 高, basis: LessonLearn-PCB线路微开路 }
-      - { dim: 法, check: 文字/成品插架标准（板件平直不松动）, relevance: 高, basis: 插架不当致板翘 }
-      - { dim: 法, check: 内层切片研磨裂纹定位, relevance: 中, basis: L3层裂纹 }
-    why_seed:
-      - why: 为什么在{process}后出现线路微开路/阻值时断时续？
-        answer: 板翘返直或插架不当使内层产生微裂纹，轻微形变即阻值异常
-        evidence: "[规则:微开路+{process}]"
-      - why: 为什么板翘处理或插架控制不当？
-        answer: 待现场确认：返直机使用记录、插架标准执行、切片裂纹位置
-        evidence: "[待现场确认:板翘处理与切片分析]"
-
-  - id: fpc_rigid_flex_laser_short
-    keywords: [软硬结合, 开盖线, 激光控深, FPC微短, 软硬交接, 软硬结合区]
-    processes: [激光, FPC, 沉金, 覆盖膜]
-    defect_types: [电性]
-    four_m1e:
-      - { dim: 法, check: 开盖线激光分层能量（废料区 vs 软硬交接区）, relevance: 高, basis: LessonLearn-FPC线路微短 }
-      - { dim: 法, check: 软硬结合区线段不得伸入废料区设计规则, relevance: 高, basis: 废料区功率误用 }
-      - { dim: 机, check: 激光控深参数与黑色碳粉检出（沉金后显微镜）, relevance: 高, basis: 拐弯处切深 }
-      - { dim: 法, check: 切片取样位置覆盖拐弯局部, relevance: 中, basis: 常规切片位置局限 }
-    why_seed:
-      - why: 为什么在{process}工序软硬结合区出现FPC微短？
-        answer: 开盖激光能量过深击穿覆盖膜露铜，沉金后相邻走线短路
-        evidence: "[规则:软硬结合微短+{process}]"
-      - why: 为什么激光分层或设计控制失效？
-        answer: 待现场确认：激光分层参数、开盖线设计自检、沉金后显微镜检查
-        evidence: "[待现场确认:激光控深与设计自检]"
-
-  - id: connector_solder_bridge
-    keywords: [连接器连锡, 连接器位置连锡, 覆盖膜台阶, 开窗未开出, 焊盘台阶, 连接器]
-    processes: [FPC, 阻焊, SMT, 覆盖膜]
-    defect_types: [外观]
-    four_m1e:
-      - { dim: 法, check: 连接器焊盘覆盖膜开大通窗/平整性评估, relevance: 高, basis: LessonLearn-FPC连接器连锡 }
-      - { dim: 法, check: M1曝光层阻焊桥/工程资料自检表台阶点检, relevance: 高, basis: 阻焊桥间距 }
-      - { dim: 机, check: LDI/曝光机制程能力（0.1mm级）, relevance: 中, basis: 制程能力 }
-      - { dim: 法, check: 产品设计阶段开窗对SMT平整性点检, relevance: 中, basis: 未点检台阶影响 }
-    why_seed:
-      - why: 为什么{process}工序连接器位置出现连锡？
-        answer: 覆盖膜开窗不足形成台阶，刷锡量异常导致连锡
-        evidence: "[规则:连接器连锡+{process}]"
-      - why: 为什么覆盖膜开窗或阻焊设计不当？
-        answer: 待现场确认：连接器位置开窗设计、覆盖膜台阶测量、工程自检表
-        evidence: "[待现场确认:连接器开窗与台阶测量]"
-
-  - id: panel_shrinkage_mark
-    keywords: [涨缩超差, MARK点, 涨缩偏小, 涨缩偏大, 拼板变形, 尺寸不合格, 孔到孔超差, 光学点超差]
-    processes: [层压, 工程, 压合, 成型, 线路]
-    defect_types: [尺寸]
-    domain_keywords: [涨缩, MARK, 预放系数, 压合, 测量]
-    forbidden_terms: [断刀, 锣刀]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "PCB孔到孔/光学点尺寸超差，压合涨缩与线路预放系数不匹配"
-      l2: "压合打靶后未100%测涨缩/无标识，成型仅测锣板尺寸未测涨缩，外层预放系数缺参照"
-      l3: "压合后涨缩标识、成型全尺寸测量及IR炉流程在SOP中未量化界定"
-      l4: "Control Plan未将压合涨缩与线路预放联动验证纳入CCP"
-    d5_hints:
-      l1: "压合后100%测涨缩并分堆标识；按MI全尺寸（含涨缩）复测异常批"
-      l2: "IPQC培训全尺寸测量；成型前100%过IR炉并记录"
-      l3: "修订SOP（ZL-QD-IPQC-07）增加全尺寸/涨缩测量要求"
-      l4: "Control Plan/PFMEA涨缩/CCP更新并完成ECN"
-    d6_hints:
-      l1: "连续3批涨缩/全尺寸数据在公差内"
-      l2: "压合标识与测量记录≥2周完整"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 压合后涨缩测量与板边标识, relevance: 高, basis: 610C03377A0尺寸不合格 }
-      - { dim: 法, check: 外层预放系数/X-Y方向系数合理性, relevance: 高, basis: 610C-预放无参照点 }
-      - { dim: 法, check: 成型全尺寸 vs 仅锣板尺寸, relevance: 高, basis: 610C-成型未测涨缩 }
-      - { dim: 法, check: 成型前IR炉与涨缩释放, relevance: 中, basis: 610C-未100%过炉 }
-    why_seed:
-      - why: 为什么{process}后尺寸/涨缩超差？（L1·【法】）
-        answer: 待结合测量数据 analysis 压合与线路涨缩不匹配机理
-        evidence: "[规则:涨缩超差+{process}]"
-      - why: 为什么压合/测量流程未能拦截？（L2·【法】）
-        answer: 待现场确认：压合涨缩记录、板边标识、全尺寸测量、预放系数
-        evidence: "[待现场确认:涨缩/全尺寸记录]"
-
-  - id: label_mix_up
-    keywords: [混货, 贴错标签, 标签错误, 型号混料, 混板, 相似料号, 包错板]
-    processes: [包装, 入库, FQC, 测试]
-    defect_types: []
-    domain_keywords: [混板, 相似, 料号, 标签, 尾数, 清尾]
-    forbidden_terms: [露铜, 钻孔]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "相似料号并行在制/包装导致实物与帐目料号混淆"
-      l2: "FQC清尾不及时、尾数板未专仓管理、包装未逐包核对客户料号"
-      l3: "相似料号差异点未公示、MES无相似料号防错、包装SOP缺逐片/逐包料号核对"
-      l4: "PFMEA未将相似料号混板风险纳入包装/FQC CCP"
-    d5_hints:
-      l1: "立即隔离可疑批次，100%核对客户料号/文字差异点（如100LM vs 200LMH）"
-      l2: "FQC相似料号差异点培训并张贴；尾数板专仓+系统管控；清尾时限KPI"
-      l3: "MES增加相似料号防错；MI备注相似料号提醒；包装前分检机识别"
-      l4: "Control Plan/PFMEA混板防错CCP及ECN横展"
-    d6_hints:
-      l1: "连续3批次包装/FQC料号核对记录100%正确"
-      l2: "尾数仓与清尾记录≥2周完整"
-      l3: "MES防错与SOP受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 相似料号并行/FQC清尾/尾数板管理, relevance: 高, basis: PL0106642C混板8D }
-      - { dim: 法, check: 包装逐包核对/分检机/OQA监督, relevance: 高, basis: PL0106642C流出改善 }
-      - { dim: 机, check: MES相似料号系统防错, relevance: 高, basis: PL0106642C-MES防呆 }
-      - { dim: 人, check: 每包核对实物与标签/称重±0.5Kg, relevance: 中, basis: 410E02448A0少板 }
-    why_seed:
-      - why: 为什么出现混板/混货？（L1·【法】）
-        answer: 待结合帐目与实物差异 analysis 相似料号交集与清尾延迟机理
-        evidence: "[规则:混板+{process}]"
-      - why: 为什么包装/FQC未能识别？（L2·【法】）
-        answer: 待现场确认：FQC过数记录、尾数仓、包装核对表、MES防错
-        evidence: "[待现场确认:清尾/核对/MES记录]"
-
-  # ── docs/品质分析 25份8D改善报告沉淀 ─────────────────────────────────────
-
-  - id: ink_on_pad
-    keywords: [油墨上PAD, PAD上有油墨, 焊盘上有油墨, 油墨上IC, 绿油上IC, 字符上PAD, 黄油上PAD, 定位油墨上PAD]
-    processes: [阻焊, 字符, 曝光, 丝印, FQC]
-    defect_types: [外观]
-    domain_keywords: [PAD, 油墨, IC, 曝光, 网版, 异物]
-    forbidden_terms: [钉床, 钻孔, 锡高]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "阻焊/字符油墨印刷到PAD或IC固定位，影响焊接"
-      l2: "曝光台面异物阻碍网版光固化致网浆脱落；或QC修理油墨在检验台返粘板面"
-      l3: "曝光前台面清洁、检验台油墨专区与AVI参数（透明黄油需加绿油4报点）未标准化"
-      l4: "PFMEA未将PAD区油墨零容忍纳入CCP及AVI程序变更验证"
-    d5_hints:
-      l1: "增加曝光台面吸尘清洁；检验台禁止放置修理油墨，每班酒精擦拭"
-      l2: "AVI参数优化（黄油字符增加绿油4层报点）；返工板100%AVI"
-      l3: "修订曝光/字符SOP；FQC检验区5S与不良板专区"
-      l4: "Control Plan/PFMEA PAD油墨CCP及ECN"
-    d6_hints:
-      l1: "连续3批次无PAD/IC油墨，AVI报点率100%"
-      l2: "台面清洁与5S稽核≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 曝光台面异物/网版光固化, relevance: 高, basis: PL0157268A/MIC-559Q/SV PDC }
-      - { dim: 法, check: FQC检验台油墨返粘/5S, relevance: 高, basis: MIC-559Q }
-      - { dim: 法, check: AVI参数/透明字符识别, relevance: 高, basis: PL0157268A }
-      - { dim: 法, check: 返工套印定位钉(3钉改4钉), relevance: 中, basis: 1-4-7298A绿油上IC }
-    why_seed:
-      - why: 为什么PAD/IC位置出现油墨？（L1·【机】）
-        answer: 待分析曝光异物或检验台返粘导致油墨上焊盘的机理
-        evidence: "[规则:油墨上PAD+{process}]"
-      - why: 为什么台面/AVI未能拦截？（L2·【机】）
-        answer: 待现场确认：曝光台面清洁、检验台5S、AVI参数与复判记录
-        evidence: "[待现场确认:台面/AVI记录]"
-
-  - id: mask_oil_accumulation
-    keywords: [积油, 孔口积油, 补油过多, 文字框缺, 框缺, 槽孔积油, 积墨, 油墨堆积]
-    processes: [阻焊, 绿油, FQC]
-    defect_types: [外观]
-    domain_keywords: [积油, 补油, 移位, 网版, 槽孔]
-    forbidden_terms: [钉床, 钻孔漏钻]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "阻焊油墨在孔口/槽位异常堆积，或FQC补油量过大形成积油"
-      l2: "丝印机未开「位移保持常开」、网版底部积油；FQC维修补油技能不足"
-      l3: "丝印设备点检SOP、积油检验标准及FQC补油量化标准缺失"
-      l4: "PFMEA未将积油/CCP及FQC补油培训纳入体系验证"
-    d5_hints:
-      l1: "确认丝印位移常开并贴警示标；清理网版积油；补油培训并限制单次用量"
-      l2: "积油标准加入FQC检验规范；AVI重点检槽孔/积油位"
-      l3: "修订防焊丝印SOP与FQC补油WI"
-      l4: "Control Plan/PFMEA积油CCP及ECN"
-    d6_hints:
-      l1: "连续3批次无积油/框缺类不良"
-      l2: "丝印点检与位移确认记录≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 丝印位移开关/网版底部积油, relevance: 高, basis: 4POG48K8128A/SV PDC积油 }
-      - { dim: 法, check: FQC补油技能/补油量, relevance: 高, basis: S734EZ079BB积油补油 }
-      - { dim: 法, check: 积油检验标准/IPQA判定, relevance: 高, basis: 多份8D-误判无影响 }
-      - { dim: 法, check: 厚铜一次丝印/切片厚度, relevance: 中, basis: SV PDC-VIA孔积油 }
-    why_seed:
-      - why: 为什么会出现积油/文字框缺？（L1·【机】）
-        answer: 待分析丝印移位/网版积油或FQC补油过多机理
-        evidence: "[规则:积油+{process}]"
-      - why: 为什么设备/补油控制失效？（L2·【法】）
-        answer: 待现场确认：丝印位移点检、网版状态、FQC补油记录
-        evidence: "[待现场确认:丝印/补油记录]"
-
-  - id: routing_edge_burst
-    keywords: [锣型曝边, 曝边, 定位曝边, 板边曝边, FR4曝边, 表皮曝边]
-    processes: [成型, CNC, 锣板]
-    defect_types: [外观, 尺寸]
-    domain_keywords: [曝边, 锣型, 下刀, FR4, 冲击]
-    forbidden_terms: [露铜, 曝光]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "锣型下刀位置FR4表皮机械撕裂形成曝边发白"
-      l2: "下刀速度过快(如0.8m/min)冲击过大，或主轴转速与进刀不匹配导致定位微滑"
-      l3: "锣型下刀速度/螺旋下刀标准及IPQC首件清洗后检验要求未量化"
-      l4: "Control Plan/PFMEA未将锣型下刀参数纳入CCP"
-    d5_hints:
-      l1: "降低下刀速度(如0.8→0.7m/min)或改螺旋/斜线下刀；首件清洗后检下刀位"
-      l2: "IPQC培训重点检下刀位置，区分粉尘与曝边"
-      l3: "修订锣型SOP下刀参数窗口"
-      l4: "Control Plan/PFMEA锣型参数CCP及ECN"
-    d6_hints:
-      l1: "连续3批次无曝边，切片深度稳定"
-      l2: "下刀参数点检≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 锣型下刀速度/螺旋下刀/主轴转速, relevance: 高, basis: S734EZ079BB锣型曝边 }
-      - { dim: 法, check: IPQC首件清洗后检验/粉尘vs曝边识别, relevance: 高, basis: S734流出原因 }
-      - { dim: 机, check: 定位系统/板翘抑制, relevance: 中, basis: 曝边机理-定位微滑 }
-    why_seed:
-      - why: 为什么锣型边缘出现曝边？（L1·【机】）
-        answer: 待分析下刀冲击与切削参数导致FR4表皮撕裂机理
-        evidence: "[规则:锣型曝边+{process}]"
-      - why: 为什么下刀参数偏离窗口？（L2·【机】）
-        answer: 待现场确认：锣型程式、下刀速度、首件切片
-        evidence: "[待现场确认:锣型/下刀参数]"
-
-  - id: hasl_tin_height
-    keywords: [锡高, 焊盘锡高, 顶钢网, 热风整平锡渣, 喷锡过高, HASL锡高]
-    processes: [喷锡, HASL, 表面处理, FQC]
-    defect_types: [外观, 尺寸]
-    domain_keywords: [锡高, 风刀, 喷锡, 锡渣, HASL]
-    forbidden_terms: [露铜, 油墨]
-    l_m1e: [机, 机, 法, 法]
-    layer_semantics:
-      l1: "喷锡/HASL后单个焊盘锡厚异常偏高顶钢网"
-      l2: "风刀上焊料飞溅残留，清洁频率不足(如35→30PNL/次)，副槽挡板缺失"
-      l3: "风刀清洁提醒/停机报警及副槽防飞溅标准未文件化"
-      l4: "PFMEA未将风刀清洁与HASL参数纳入CCP"
-    d5_hints:
-      l1: "风刀清洁频率30PNL/次并停机报警；锡炉增加副槽挡板"
-      l2: "定岗定人FQC复检，禁止过快过屏"
-      l3: "修订喷锡SOP风刀清洁与副槽要求"
-      l4: "Control Plan/PFMEA HASL CCP及ECN"
-    d6_hints:
-      l1: "连续3批次无锡高，风刀清洁记录完整"
-      l2: "清洁提醒功能验证100%"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 风刀清洁频率/焊料残留/副槽挡板, relevance: 高, basis: W186N04008B锡高8D }
-      - { dim: 法, check: FQC AVI复检速度/定岗定人, relevance: 高, basis: W186N04008B流出 }
-      - { dim: 机, check: 风刀压力/角度(排除项), relevance: 中, basis: W186N04008B排查 }
-    why_seed:
-      - why: 为什么焊盘锡高？（L1·【机】）
-        answer: 待分析风刀焊料飞溅粘附焊盘机理
-        evidence: "[规则:锡高+{process}]"
-      - why: 为什么风刀清洁不足？（L2·【机】）
-        answer: 待现场确认：风刀清洁记录、副槽安装、喷锡参数
-        evidence: "[待现场确认:风刀/喷锡记录]"
-
-  - id: missing_board_shipment
-    keywords: [少板, 缺板, missing board, SET不足, 包内少板, 数量不足]
-    processes: [包装, FQC, OQA]
-    defect_types: []
-    domain_keywords: [少板, 包装, 尾数, 称重, 标签]
-    forbidden_terms: [混板, 露铜]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "包装内实物SET/PCS数量少于标签/ERP要求"
-      l2: "装箱未逐包核对实物与标签；尾数板未称重/专仓，凑箱时取错型号或点数错误"
-      l3: "包装SOP缺每包核对、尾数标识(型号/周期/数量)及装箱后称重±0.5Kg标准"
-      l4: "PFMEA未将包装数量防错纳入CCP"
-    d5_hints:
-      l1: "隔离异常批；逐包核对实物与标签；尾数板专仓专人管理"
-      l2: "装箱后每箱称重(同型号统一规格±0.5Kg)；OQA验箱增人"
-      l3: "修订包装SOP：贴标与装箱双核对、内部厂编与时间戳"
-      l4: "Control Plan/PFMEA包装防错CCP及ECN"
-    d6_hints:
-      l1: "连续3批次包装数量核对100%正确"
-      l2: "尾数仓与称重记录≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 每包实物与标签核对, relevance: 高, basis: 410E02448A0少板8D }
-      - { dim: 法, check: 尾数板标识/专仓/称重, relevance: 高, basis: 410E02448A0 }
-      - { dim: 法, check: OQA验箱/出货追溯, relevance: 中, basis: 410E02448A0漏失 }
-    why_seed:
-      - why: 为什么包装少板？（L1·【法】）
-        answer: 待结合ERP与实物数量 analysis 尾数凑箱/点数错误机理
-        evidence: "[规则:少板+{process}]"
-      - why: 为什么核对/称重未拦截？（L2·【法】）
-        answer: 待现场确认：包装核对表、尾数仓记录、称重数据
-        evidence: "[待现场确认:包装/称重记录]"
-
-  - id: smt_tombstone
-    keywords: [立碑, 墓碑效应, 曼哈顿效应, 元件立起, 立碑不良]
-    processes: [阻焊, SMT, 回流焊]
-    defect_types: [外观]
-    domain_keywords: [立碑, 侧蚀, 阻焊桥, 3M拉力, 显影]
-    forbidden_terms: [钉床, 钻孔]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "SMT回流焊时元件一端翘起（立碑），本质为焊盘两端受力失衡"
-      l2: "防焊显影侧蚀过大(如>30μm实测63μm)致PAD边缘油墨浮离/桥松脱，贴片时顶起元件"
-      l3: "禁止私自返冲显影；首件切片测侧蚀量、FQA 3M拉力测试及UV固化防返冲未标准化"
-      l4: "PFMEA未将显影侧蚀/CCP及FQA附着力测试纳入变更验证"
-    d5_hints:
-      l1: "显影烘干后增加UV能量机固化；首件切片测侧蚀≤30μm"
-      l2: "显影速度锁定中值；禁止无记录返冲显影"
-      l3: "修订ZL-PD-SM-10显影SOP；FQA增加3M胶25SET拉力测试(ZL-PD-FQA-08)"
-      l4: "Control Plan/PFMEA侧蚀/拉力CCP及ECN"
-    d6_hints:
-      l1: "连续3批次侧蚀/3M拉力合格，无立碑"
-      l2: "返冲显影零违规≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: 显影侧蚀量/切片(≤30μm), relevance: 高, basis: PL0120291C立碑8D }
-      - { dim: 法, check: 3M拉力测试/FQA附着力, relevance: 高, basis: PL0120291C流出 }
-      - { dim: 法, check: 禁止私自返冲显影/UV固化, relevance: 高, basis: PL0120291C发生 }
-      - { dim: 法, check: 阻焊桥/PAD边缘油墨状态, relevance: 中, basis: PL0120291C-3M拉扯 }
-    why_seed:
-      - why: 为什么SMT出现立碑？（L1·【法】）
-        answer: 待分析PAD两端受力失衡与阻焊桥/侧蚀关联机理
-        evidence: "[规则:立碑+{process}]"
-      - why: 为什么显影/侧蚀控制失效？（L2·【法】）
-        answer: 待现场确认：侧蚀切片、显影参数、3M拉力、返冲记录
-        evidence: "[待现场确认:侧蚀/拉力/显影记录]"
-
-  - id: routing_burn_open
-    keywords: [锣板烧板, 烧板, 锣槽开路, 成型开路, 锣断线]
-    processes: [成型, CNC, 测试, FQC]
-    defect_types: [电性]
-    domain_keywords: [烧板, 锣槽, 开路, 飞针, 标识]
-    forbidden_terms: [蚀刻, 曝光]
-    l_m1e: [机, 法, 法, 法]
-    layer_semantics:
-      l1: "成型锣切烧板导致锣槽角部线路被锣断形成开路"
-      l2: "样品/短刀径生产时刀径不足烧板；飞针不良板未画标识，成型后FQC无法检出"
-      l3: "烧板报废流程、飞针异常板标识及先测后成型顺序在SOP中未强制"
-      l4: "PFMEA未将烧板处置与测试标识纳入CCP"
-    d5_hints:
-      l1: "发现烧板立即送报废；飞针NG板面画标识后再找点/成型"
-      l2: "大板飞针测试异常板划标识培训；成型主管传值机培训"
-      l3: "修订成型/测试SOP烧板与标识要求"
-      l4: "Control Plan/PFMEA测试-成型顺序CCP"
-    d6_hints:
-      l1: "连续3批次无锣槽开路，标识记录完整"
-      l2: "烧板报废率监控"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 机, check: 刀径/轴号/烧板风险, relevance: 高, basis: 户外透明屏开路8D }
-      - { dim: 法, check: 飞针异常板标识/先测后成型, relevance: 高, basis: 户外透明屏流出 }
-      - { dim: 法, check: 烧板报废处置, relevance: 高, basis: 户外透明屏发生 }
-    why_seed:
-      - why: 为什么成型后出现开路？（L1·【机】）
-        answer: 待分析锣槽烧板导致线路断开机理
-        evidence: "[规则:成型开路+{process}]"
-      - why: 为什么测试/FQC未拦截？（L2·【法】）
-        answer: 待现场确认：飞针记录、板面标识、成型参数
-        evidence: "[待现场确认:飞针/标识/成型记录]"
-
-  - id: mask_handling_scratch
-    keywords: [擦花掉油, 擦花露铜, 掉油, 单手接板, 显影后擦花]
-    processes: [阻焊, 显影]
-    defect_types: [外观]
-    domain_keywords: [擦花, 掉油, 接板, 显影, 未固化]
-    forbidden_terms: [钉床, 钻孔]
-    l_m1e: [人, 法, 法, 法]
-    layer_semantics:
-      l1: "显影后油墨未完全固化时被机械擦碰导致掉油露铜"
-      l2: "收板动作不规范(单手接板)致板角碰撞；新员工技能不足"
-      l3: "显影后收板SOP缺双手接板强制要求及AVI复检标准"
-      l4: "PFMEA未将显影后搬运/AVI参数纳入CCP"
-    d5_hints:
-      l1: "规范双手接板培训；AVI切屏0.5s→1s并密码锁定"
-      l2: "新员工一对一培训上岗；IPQA监督收板动作"
-      l3: "修订显影后收板SOP"
-      l4: "Control Plan/PFMEA搬运/AVI CCP"
-    d6_hints:
-      l1: "连续3批次无擦花掉油"
-      l2: "收板动作稽核≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 人, check: 显影后收板动作(双手接板), relevance: 高, basis: 1-4-7298A擦花掉油 }
-      - { dim: 法, check: AVI切屏时间/新员工培训, relevance: 高, basis: 1-4-7298A流出 }
-      - { dim: 法, check: 显影后油墨固化状态, relevance: 中, basis: 1-4-7298A-未烘烤 }
-    why_seed:
-      - why: 为什么出现擦花掉油？（L1·【人】）
-        answer: 待分析显影后未固化油墨被碰撞机理
-        evidence: "[规则:擦花掉油+{process}]"
-      - why: 为什么收板/检验未拦截？（L2·【法】）
-        answer: 待现场确认：收板培训记录、AVI参数
-        evidence: "[待现场确认:收板/AVI记录]"
-
-  - id: lamination_pp_error
-    keywords: [PP用错, PP错, 用错PP, PP混料, PP混, PP规格错误, PP型号错误, PP层用错, 叠层PP错误]
-    processes: [压合, 层压]
-    defect_types: [尺寸, 外观]
-    domain_keywords: [PP, 用错, 叠层, 压合, 来料, 规格]
-    forbidden_terms: [钉床, 钻孔, 曝光, 字符]
-    l_m1e: [料, 法, 法, 法]
-    layer_semantics:
-      l1: "压合使用PP规格/型号与MI/EQ要求不符导致叠层结构或板性异常"
-      l2: "领料/核料/上机缺乏条码扫码或MES工单互锁等物理防错，当班未按MI核对PP型号与厚度即投入压合"
-      l3: "【执行层】压合领料SOP缺乏PP型号/厚度与MI/EQ双人核对及首件叠层确认量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将PP型号混淆风险列为高RPN CCP，物料防错验证频次不足"
-    d5_hints:
-      l1: "立即隔离异常批次，按MI/EQ/客户图纸板厚窗口评估处置（超下限报废/窗口内特采需客户书面确认）；100%核对在制/库存PP型号与批次"
-      l2: "压合工位上线MES/条码扫码与工单PP型号互锁（不匹配锁机停线）；暂不具备条件的线体，增加PP防错标识+开班MI双人核对表并QA稽核"
-      l3: "修订压合领料/上机SOP/WI，明确扫码互锁或双人核对、首件叠层确认与培训考核100%"
-      l4: "Control Plan/PFMEA将PP物料防错CCP更新（含RPN/验证频次）并完成ECN全厂压合线横展"
-    d6_hints:
-      l1: "连续3批次PP领料核对100%正确，首件叠层确认与板厚实测（≥3点/PCS）均在规范窗口内"
-      l2: "完成模拟错误PP投料防错拦截测试（扫码互锁或人工核对均能100%拦截），MI核对表运行≥2周"
-      l3: "SOP/WI受控发放，培训考核100%"
-      l4: "Control Plan/PFMEA/ECN已生效，CCP监控连续3批无PP混料/用错"
-    four_m1e:
-      - { dim: 料, check: PP型号/厚度/批次与MI/EQ一致性, relevance: 高, basis: PP用错客诉 }
-      - { dim: 法, check: MES/条码扫码与工单PP型号互锁, relevance: 高, basis: PP混料防错 }
-      - { dim: 人, check: 双人核对/首件叠层确认, relevance: 高, basis: 人为防错 }
-      - { dim: 法, check: PFMEA/CP中PP混淆CCP与验证频次, relevance: 高, basis: 体系防错 }
-    why_seed:
-      - why: 为什么压合工序出现PP用错/混料？（L1·【料】）
-        answer: 压合使用PP规格/型号与MI/EQ要求不符（如15184与15792混用），导致叠层结构或板厚/板性异常
-        evidence: "[规则:PP用错+{process}]"
-      - why: 为什么领料/核料/上机防错未能拦截？（L2·【法】）
-        answer: 领料/核料/上机缺乏条码扫码或MES工单互锁，仅依赖人工核对未能拦截PP型号混用
-        evidence: "[待现场确认:PP领料/MI核对/扫码记录]"
-      - why: 为什么压合领料SOP/双人核对在该批次未生效？（L3·【法】）
-        answer: 【执行层】压合领料SOP缺乏PP型号/厚度与MI/EQ双人核对及首件叠层确认量化要求
-        evidence: "[待现场确认:执行层点检记录]"
-      - why: 为什么PFMEA/Control Plan未将PP防错纳入CCP？（L4·【法】）
-        answer: 【管理层】PFMEA/Control Plan未将PP型号混淆风险列为高RPN CCP，物料防错验证频次不足
-        evidence: "[规则:lamination_pp_error]"
-
-  - id: copper_foil_mismatch
-    keywords: [铜箔用错, 铜箔错, 用错铜箔, 铜箔规格错误, 铜箔厚度错误, 铜箔型号错误]
-    processes: [压合, 层压]
-    defect_types: [尺寸, 电性]
-    domain_keywords: [铜箔, 用错, 厚度, 压合, MI, 来料]
-    forbidden_terms: [钉床, 钻孔, 曝光, 字符]
-    l_m1e: [料, 法, 法, 法]
-    layer_semantics:
-      l1: "压合使用铜箔厚度/型号与MI/EQ要求不符（如35μm误用18μm）导致电气/结构异常"
-      l2: "领料/核料/上机防错缺失，当班未按MI核对铜箔规格即投入压合"
-      l3: "【执行层】压合领料SOP缺乏铜箔厚度/型号与MI/EQ双人核对及首件确认量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将铜箔物料防错与MI变更验证纳入CCP"
-    d5_hints:
-      l1: "立即隔离异常批次，100%核对在制/库存铜箔厚度/型号与MI/EQ；异常批按MI评估处置并通知客户"
-      l2: "压合工位增加铜箔厚度/型号防错标识与开班MI双人核对表"
-      l3: "修订压合领料/上机SOP/WI，明确双人核对与首件确认，完成培训考核"
-      l4: "Control Plan/PFMEA铜箔防错CCP更新并完成ECN横展"
-    d6_hints:
-      l1: "连续3批次铜箔领料核对100%正确"
-      l2: "MI核对表运行≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 料, check: 铜箔厚度/型号/批次与MI/EQ一致性, relevance: 高, basis: 铜箔用错客诉 }
-      - { dim: 法, check: 领料/核料/上机防错SOP, relevance: 高, basis: 来料防错 }
-      - { dim: 人, check: 双人核对/首件确认, relevance: 高, basis: 人为防错 }
-      - { dim: 法, check: MI/EQ变更与在制切换, relevance: 中, basis: 工程变更 }
-    why_seed:
-      - why: 为什么压合工序出现铜箔用错？（L1·【料】）
-        answer: 待结合MI/EQ与实物核对分析铜箔厚度/型号不符的直接影响
-        evidence: "[规则:铜箔用错+{process}]"
-      - why: 为什么领料/核料防错未能拦截？（L2·【法】）
-        answer: 待现场确认：领料单、MI/EQ版本、铜箔标识与上机核对记录
-        evidence: "[待现场确认:铜箔领料/MI核对记录]"
-
-  - id: silkscreen_cycle_error
-    keywords: [周期错误, 周期不对, 周期错, 字符周期, 周期漏印, 周期印错, 周期不符, DATE CODE错误]
-    processes: [字符, 丝印, 喷印]
-    defect_types: [外观]
-    domain_keywords: [周期, 字符, DATE, 喷印, 标识]
-    forbidden_terms: [钉床, 钻孔, 树脂塞孔]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "{process}字符周期/DATE CODE与订单/MI/客户要求不符或漏印"
-      l2: "字符程序/周期设定错误或换线/换单后未按SOP核对周期即量产"
-      l3: "【执行层】字符SOP缺乏周期/DATE CODE与订单/MI双人核对及首件确认量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将字符周期防错纳入CCP"
-    d5_hints:
-      l1: "隔离异常批次，100%周期/DATE CODE复检；更正程序/设定后首件周期确认再量产"
-      l2: "字符工位增加周期/DATE CODE开班核对表与换单/换程序双人确认"
-      l3: "修订字符SOP/WI，明确周期核对、首件确认与OQA复核标准，完成培训考核"
-      l4: "Control Plan/PFMEA字符周期CCP更新并完成ECN"
-    d6_hints:
-      l1: "连续3批次周期/DATE CODE 100%正确，首件/OQA复核记录完整"
-      l2: "周期核对表运行≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 人, check: 周期/DATE CODE核对与换单确认, relevance: 高, basis: 周期错误客诉 }
-      - { dim: 法, check: 字符程序/周期设定SOP, relevance: 高, basis: 字符工艺 }
-      - { dim: 机, check: 喷印/丝印程序版本管控, relevance: 高, basis: 程序防错 }
-      - { dim: 法, check: 首件周期确认与OQA复核, relevance: 高, basis: 流出拦截 }
-    why_seed:
-      - why: 为什么在{process}工序出现周期/DATE CODE错误？（L1·【法】）
-        answer: 字符程序/周期设定与订单/MI不一致，或换单后未执行周期核对
-        evidence: "[规则:周期错误+{process}]"
-      - why: 为什么周期核对/首件确认未能拦截？（L2·【法】）
-        answer: 待现场确认：字符程序版本、周期设定记录、首件确认与换单核对
-        evidence: "[待现场确认:字符周期/程序记录]"
-
-  - id: mi_spec_error
-    keywords: [MI做错, MI错误, 阻焊颜色做错, 颜色做错, 工程资料错误, MI与实物不符, 阻焊颜色错, MI阻焊, 工程部做错]
-    processes: [工程部, 工程, MI, 阻焊, 绿油]
-    defect_types: [外观]
-    domain_keywords: [MI, 工程, 颜色, 阻焊, 资料, EQ]
-    forbidden_terms: [钉床, 钻孔, 树脂塞孔]
-    l_m1e: [法, 法, 法, 法]
-    layer_semantics:
-      l1: "MI/工程资料（如阻焊颜色/工艺参数）与订单/客户要求不符导致批量按错误资料生产"
-      l2: "MI制作/审核/下发流程缺失或ECN未有效传递，产线未收到正确MI即投产"
-      l3: "【执行层】MI制作/审核SOP缺乏订单/EQ/客户要求交叉核对及产线首件MI确认量化要求"
-      l4: "【管理层】PFMEA/Control Plan未将MI/EQ变更验证与产线防错纳入CCP"
-    d5_hints:
-      l1: "立即隔离异常批次，按正确MI/EQ评估处置；暂停产线直至MI/EQ确认正确"
-      l2: "工程部与产线建立MI/EQ变更通知与开班MI核对表"
-      l3: "修订MI制作/审核/下发SOP，明确交叉核对与产线首件MI确认，完成培训考核"
-      l4: "Control Plan/PFMEA MI/EQ变更CCP更新并完成ECN横展"
-    d6_hints:
-      l1: "连续3批次MI/EQ与实物一致，首件MI确认记录完整"
-      l2: "MI变更通知/核对表运行≥2周"
-      l3: "SOP/WI受控发放"
-      l4: "Control Plan/PFMEA/ECN已生效"
-    four_m1e:
-      - { dim: 法, check: MI/EQ制作/审核/下发流程, relevance: 高, basis: MI错误客诉 }
-      - { dim: 法, check: 订单/客户要求与MI交叉核对, relevance: 高, basis: 工程防错 }
-      - { dim: 法, check: ECN/变更通知与产线接收确认, relevance: 高, basis: 变更管理 }
-      - { dim: 人, check: 产线首件MI/EQ确认, relevance: 中, basis: 产线防错 }
-    why_seed:
-      - why: 为什么出现MI/工程资料与要求不符？（L1·【法】）
-        answer: 待结合订单/EQ核对分析MI制作或下发错误的直接影响
-        evidence: "[规则:MI错误+{process}]"
-      - why: 为什么MI审核/产线确认未能拦截？（L2·【法】）
-        answer: 待现场确认：MI版本、审核记录、ECN通知与产线首件MI确认
-        evidence: "[待现场确认:MI/EQ/ECN记录]"
-
+- id: nail_bed_crush
+  keywords:
+  - 钉床压伤ICPAD
+  - 钉床
+  - 钉床压伤
+  - 压伤
+  processes:
+  - 阻焊
+  - 绿油
+  - 字符
+  defect_types: []
+  domain_keywords:
+  - 钉床压伤ICPAD
+  - 钉床
+  - 压伤
+  - PIN
+  - 压力
+  - 对位
+  - 钉床压伤
+  forbidden_terms:
+  - 曝光
+  - CCD
+  - Mark对位
+  - PAD偏移
+  - 钻咀
+  - 掉刀
+  - 断刀
+  - 漏钻
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 钉床对位偏差或压力过大导致板面机械压伤（低不良率时仍可能因大出货量存在客户端风险）
+    l2: '{process}钉床压力参数未随板厚/板型动态设定，PIN针平整度或对位偏差超出工艺窗口；因点检表对PIN/压力缺乏量化判定基准，当班点检无法有效识别贴合异常'
+    l3: 【执行层】{process}钉床相关SOP/WI及点检标准缺乏量化判定基准（如PIN平整度/压力窗口），导致当班无法有效识别异常并拦截；根因是标准缺失而非单纯人为执行偏差
+    l4: 【管理层】Control Plan/PFMEA未将钉床压力/PIN对位纳入CCP管控、变更验证及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 钉床压力/对位/PIN平整度
+    relevance: 高
+    basis: 异常描述含钉床/压伤
+  - dim: 法
+    check: 阻焊钉床操作SOP、首件确认
+    relevance: 高
+    basis: 发生工序阻焊
+  - dim: 人
+    check: 当班操作员SOP执行与培训记录
+    relevance: 中
+    basis: 4M1E标准项
+  - dim: 料
+    check: 板翘曲/板厚是否影响钉床贴合
+    relevance: 中
+    basis: 机械压伤关联
+  why_seed:
+  - why: 为什么在{process}工序出现钉床压伤？（L1·【机】）
+    answer: 钉床对位偏差或压力过大导致板面机械压伤；低不良率时仍须评估已出货/在制客户端风险
+    evidence: '[规则:钉床压伤+{process}]'
+  - why: 为什么钉床压力/PIN对位会超出工艺窗口？（L2·【机】）
+    answer: 待现场确认：钉床压力设定记录、PIN平整度点检、换型首件检验结果
+    evidence: '[待现场确认:钉床压力/对位/PIN平整度]'
+  d5_hints:
+    l1: 校准{process}钉床压力至工艺窗口，更换变形/磨损PIN并整平对位；低不良率场景仍须按MES登记出货/在制范围加严外观全检并通知客户
+    l2: 建立钉床压力/PIN平整度/对位开班点检表，每班首件确认，超差停线调整并记录
+    l3: 修订《{process}钉床操作SOP/WI》，明确压力/PIN量化标准与首件压伤检查，完成班组培训考核
+    l4: 更新Control Plan/PFMEA，将钉床压力/PIN对位纳入CCP，完成ECN横展至同工序同结构产品
+  d6_hints:
+    l1: 连续3批次无钉床压伤类不良；低不良率或大出货量场景须加严出货全检/AQL，首件/换型确认记录完整
+    l2: 点检表运行≥2周，开班前记录完整，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，首件确认记录连续3批合格，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效，CCP监控记录连续3批无异常
+  kb_refs:
+  - 不良#31
+- id: pad_offset
+  keywords:
+  - PAD偏移
+  - PAD位偏移
+  - 偏位
+  - 对位偏
+  - BGA偏位
+  - BGA偏
+  - 图形偏位
+  - 定位丝印不良
+  - 外层光学点不良
+  - 阻焊偏位
+  processes:
+  - 阻焊
+  - 曝光
+  - 线路
+  - 干膜
+  - 外层线路
+  - 字符
+  defect_types:
+  - 外观
+  - 尺寸
+  domain_keywords:
+  - PAD
+  - 偏移
+  - 对位
+  - 曝光
+  - CCD
+  - Mark
+  - 图形
+  - PAD位偏移
+  - BGA偏位
+  - 定位丝印不良
+  - 外层光学点不良
+  - 阻焊偏位
+  forbidden_terms:
+  - 钉床
+  - PIN针
+  - 钻咀
+  - 掉刀
+  - 断刀
+  - 漏钻
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 对位系统偏差或基板涨缩导致PAD/图形位置超差
+    l2: '{process}曝光/对位精度点检未按Control Plan执行或点检记录缺乏量化监控窗口，导致CCD/对位偏差未在当班被识别并拦截'
+    l3: 【执行层】Control Plan/SOP未定义{process}Mark对位/X-RAY全尺寸测量标准及超限处置规则，导致首件与点检无法有效拦截PAD偏移；根因是标准缺失而非操作人员疏忽
+    l4: 【管理层】PFMEA/Control Plan未将对位精度纳入CCP管控及变更横展验证
+  four_m1e:
+  - dim: 法
+    check: 曝光/对位参数、菲林/对位Mark
+    relevance: 高
+    basis: PAD偏移典型为对位问题
+  - dim: 机
+    check: 曝光机/对位机精度、CCD对位
+    relevance: 高
+    basis: 图形偏位
+  - dim: 料
+    check: 基板涨缩、TG值批次一致性
+    relevance: 中
+    basis: 材料尺寸稳定性
+  - dim: 法
+    check: 首件对位确认与全检记录
+    relevance: 中
+    basis: 4M1E标准项
+  why_seed:
+  - why: 为什么在{process}工序出现PAD/图形偏移？（L1·【机】）
+    answer: 对位系统偏差、基板涨缩或CCD/Mark对位超差导致PAD/BGA图形位置超出图纸公差
+    evidence: '[规则:PAD偏移+{process}]'
+  - why: 为什么对位/涨缩控制未能当班拦截？（L2·【机】）
+    answer: 曝光/对位精度点检未按Control Plan执行，或首件X-RAY/AOI全尺寸测量缺失/未记录
+    evidence: '[待现场确认:对位与测量记录]'
+  - why: 为什么首件/点检无法有效拦截PAD偏移？（L3·【法】）
+    answer: Control Plan/SOP未定义Mark对位与全尺寸测量标准及超限停线处置规则
+    evidence: '[规则:PAD偏移标准缺失]'
+  d5_hints:
+    l1: 校准{process}曝光/对位/CCD参数至Control Plan窗口，完成首件全尺寸X-RAY/AOI测量合格后再量产
+    l2: 建立Mark对位/涨缩/CCD偏差开班点检表，每班首件全尺寸确认，超差停线调整
+    l3: 修订{process}对位操作SOP/WI，明确Mark对位与首件全尺寸测量标准，完成培训考核
+    l4: 更新Control Plan/PFMEA，将对位精度/涨缩纳入CCP，完成ECN横展
+  d6_hints:
+    l1: 连续3批次PAD/图形偏位无同类不良，首件全尺寸记录完整，AOI/X-RAY检出率100%
+    l2: 点检表运行≥2周，首件全尺寸记录完整，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，首件全尺寸连续3批合格，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效，CCP监控连续3批无异常
+  kb_refs:
+  - 不良#32
+  - 不良#60
+  - 不良#86
+  - 不良#90
+- id: exposure_batch_defect
+  keywords:
+  - 批量曝光
+  - 批量曝光不良
+  - 曝光不良
+  - 曝光不均
+  - 曝光不足
+  - 显影前曝光
+  processes:
+  - 阻焊
+  - 曝光
+  - 线路
+  - 干膜
+  - 外层线路
+  defect_types: []
+  domain_keywords:
+  - 曝光
+  - 菲林
+  - 能量
+  - 对位
+  - 显影
+  - 批量
+  - 批量曝光不良
+  forbidden_terms:
+  - 钉床
+  - PIN针
+  - 钻咀
+  - 掉刀
+  - PAD偏移
+  - 曝反
+  - 贴反
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}曝光能量/对位/菲林状态异常导致批量图形不良'
+    l2: 曝光机能量/对位/菲林安装点检未按Control Plan执行，当班未识别偏差导致批量图形异常
+    l3: 曝光SOP/Control Plan缺乏能量窗口、菲林版本与首件确认量化标准及批量异常停线规则
+    l4: PFMEA未将曝光能量/菲林版本纳入CCP及变更验证
+  d5_hints:
+    l1: 校准曝光能量/对位至规范窗口，确认菲林版本与安装正确，首件全检合格后再量产
+    l2: 建立曝光能量/菲林/对位开班点检表，首件确认并记录
+    l3: 修订曝光SOP/WI，明确能量/菲林/首件标准，完成培训考核
+    l4: 更新Control Plan/PFMEA，曝光参数纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无曝光类不良，首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: SOP/WI受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 曝光能量/对位/菲林安装
+    relevance: 高
+    basis: 曝光批量不良
+  - dim: 法
+    check: 曝光SOP、首件确认、菲林版本管控
+    relevance: 高
+    basis: 曝光工艺
+  - dim: 料
+    check: 菲林版本/有效期、干膜批次
+    relevance: 中
+    basis: 材料
+  - dim: 人
+    check: 当班操作与点检记录
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现批量曝光不良？（L1·【机】）
+    answer: 待结合本批不良率分析曝光能量/菲林/对位异常的批量影响
+    evidence: '[规则:曝光不良+{process}]'
+  - why: 为什么曝光能量/菲林状态偏差未被当班识别？（L2·【机】）
+    answer: 待现场确认：曝光能量设定记录、菲林版本/安装确认、首件检验结果
+    evidence: '[待现场确认:曝光能量/菲林/首件]'
+  kb_refs:
+  - 不良#52
+- id: exposure_reverse
+  keywords:
+  - 曝反
+  - 贴反
+  - 曝光曝反
+  - 干膜贴反
+  - 菲林贴反
+  - 曝光贴反
+  processes:
+  - 阻焊
+  - 曝光
+  - 线路
+  - 干膜
+  - 外层线路
+  defect_types: []
+  domain_keywords:
+  - 曝反
+  - 贴反
+  - 菲林
+  - 干膜
+  - 方向
+  - 安装
+  - 版本
+  - 曝光曝反
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 钻孔
+  - 掉刀
+  - 断刀
+  - 漏钻
+  - PAD偏移
+  - 刀具寿命
+  - MES锁机
+  - 钉床压伤
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}菲林/干膜贴装方向错误或版本混淆导致图形曝反（100%不良时整批方向/版本异常）'
+    l2: 贴装工位方向/版本防错标识缺失或开班核对表未按SOP执行，当班未识别贴反风险
+    l3: 【执行层】贴装SOP/WI缺乏菲林/干膜方向防错、版本核对与双人复核及首件方向确认量化要求
+    l4: 【管理层】PFMEA/Control Plan未将贴装方向/版本纳入CCP、防错验证及ECN横展
+  d5_hints:
+    l1: 立即隔离异常批次，按正确方向/版本重新贴装/曝光，100%首件全检图形方向合格后再量产
+    l2: 贴装工位增加方向/版本防错标识与开班核对表，每班首件方向确认并记录
+    l3: 修订{process}贴装SOP/WI，明确双人复核与首件方向/版本确认标准，完成培训考核
+    l4: 更新Control Plan/PFMEA，贴装方向/版本纳入CCP并完成ECN横展至同工序
+  d6_hints:
+    l1: 连续3批次无曝反/贴反，首件方向/版本确认记录完整
+    l2: 防错标识与核对表运行≥2周，超差停线处置率100%
+    l3: SOP/WI受控发放，双人复核记录连续3批完整
+    l4: Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常
+  four_m1e:
+  - dim: 法
+    check: 贴装方向/版本核对与双人复核SOP
+    relevance: 高
+    basis: 曝反/贴反防错
+  - dim: 法
+    check: 菲林/干膜版本与方向标识管控
+    relevance: 高
+    basis: 防错
+  - dim: 料
+    check: 菲林/干膜版本/有效期与批次标识
+    relevance: 中
+    basis: 材料
+  - dim: 机
+    check: 贴装工位防错装置/标识
+    relevance: 中
+    basis: 防错
+  why_seed:
+  - why: 为什么在{process}工序出现曝反/贴反？（L1·【法】）
+    answer: 待结合本批不良率分析菲林/干膜贴装方向或版本混淆的直接影响
+    evidence: '[规则:曝反+{process}]'
+  - why: 为什么贴装方向/版本确认流程未能拦截？（L2·【法】）
+    answer: 待现场确认：菲林/干膜版本核对记录、贴装方向防错标识、开班确认表
+    evidence: '[待现场确认:版本/方向确认]'
+  kb_refs:
+  - 不良#34
+- id: char_blur
+  keywords:
+  - 字符模糊
+  - 字符不清
+  - 字迹模糊
+  - 丝印模糊
+  - 文字模糊
+  - 字符偏淡
+  - 字符偏移
+  - 蓝胶印反
+  processes:
+  - 文字
+  - 字符
+  - 丝印
+  - 喷印
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 字符
+  - 丝印
+  - 油墨
+  - 网版
+  - 刮刀
+  - 模糊
+  - 可读性
+  - 字符偏移
+  - 蓝胶印反
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 漏钻
+  - 曝光对位
+  - PAD偏移
+  - 蚀刻
+  - 短路
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}丝印/喷印参数不当或油墨流平性差导致字符边缘模糊、无法识别'
+    l2: 刮刀压力/速度、网版目数与油墨粘度匹配偏离工艺窗口，或网版局部堵塞导致印迹不实
+    l3: 字符SOP/Control Plan缺乏油墨粘度、网版清洁周期与首件字符可读性量化判定标准
+    l4: PFMEA未将字符清晰度纳入CCP；AVI/目检复检项目与丝印参数变更未联动验证
+  four_m1e:
+  - dim: 机
+    check: 丝印刮刀压力/速度、喷咀气压/干燥度
+    relevance: 高
+    basis: 品质分析-字符模糊TOP1
+  - dim: 法
+    check: 油墨粘度/批次、网版清洁与目数匹配
+    relevance: 高
+    basis: 常见原因-丝印参数/油墨/网版堵塞
+  - dim: 料
+    check: 字符油墨型号/有效期/搅拌脱泡
+    relevance: 中
+    basis: 油墨质量
+  - dim: 法
+    check: AVI与人工复检项目一致性
+    relevance: 中
+    basis: 文字工序良率85.2%预警
+  why_seed:
+  - why: 为什么在{process}工序出现字符模糊？（L1·【机】）
+    answer: 待结合本批不良率分析丝印/喷印导致字符不可读的机理
+    evidence: '[规则:字符模糊+{process}]'
+  - why: 为什么刮刀/网版/油墨参数偏离窗口？（L2·【机】）
+    answer: 待现场确认：刮刀压力速度记录、网版清洁与堵塞状态、油墨粘度测试
+    evidence: '[待现场确认:丝印参数/网版/油墨粘度]'
+  d5_hints:
+    l1: 校准{process}丝印刮刀压力/速度或喷印气压至工艺窗口，更换堵塞网版，首件字符100%可读性确认后再量产
+    l2: 建立网版清洁/油墨粘度/气压开班点检表，每班首件字符清晰度确认并记录
+    l3: 修订{process}字符SOP/WI，明确油墨粘度范围、网版清洁周期与首件可读性标准，完成培训考核
+    l4: 更新Control Plan/PFMEA，字符清晰度纳入CCP；AVI程序与丝印参数变更联动验证并完成ECN
+  d6_hints:
+    l1: 连续3批次无字符模糊类不良，首件可读性记录完整，文字工序良率恢复≥90%
+    l2: 点检表运行≥2周，网版清洁/粘度记录完整，超差停线处置率100%
+    l3: SOP/WI受控发放，AVI与目检项目对照表更新，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常
+  kb_refs:
+  - 不良#91
+- id: etch_resist_missing
+  keywords:
+  - 蚀刻缺胶
+  - 缺胶
+  - 干膜缺胶
+  - 残胶不足
+  - 图形缺胶
+  - 外层显影不净
+  - 外层线路检测频度强化
+  - 外层线路检测频度强化（4M）
+  - 孔径与干膜厚度匹配
+  - 外层干膜破孔
+  - 残膜
+  processes:
+  - 蚀刻
+  - 线路
+  - 外层线路
+  - AOI
+  - 显影
+  - 压合
+  defect_types:
+  - 外观
+  - 电性
+  domain_keywords:
+  - 缺胶
+  - 干膜
+  - 显影
+  - 蚀刻
+  - 残胶
+  - 图形
+  - 外层显影不净
+  - 蚀刻缺胶
+  - 外层线路检测频度强化
+  - 外层线路检测频度强化（4M）
+  - 孔径与干膜厚度匹配
+  - 外层干膜破孔
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 树脂塞孔
+  - 曝光曝反
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}前序干膜/油墨图形覆盖不足（缺胶）导致蚀刻后线路图形不完整或异常'
+    l2: 曝光能量不足/对位偏差或显影过度/不足，导致图形区干膜局部缺失
+    l3: 【执行层】曝光/显影SOP缺乏能量窗口、显影终点与首件图形/AOI确认量化标准
+    l4: 【管理层】PFMEA/Control Plan未将图形完整性/显影质量纳入CCP及ECN验证
+  d5_hints:
+    l1: 立即隔离异常批次，100%图形/AOI复检；恢复曝光/显影参数至规范，首件图形/AOI确认后再量产
+    l2: 建立曝光能量/显影参数/首件图形开班点检表，AOI程序覆盖缺胶特征
+    l3: 修订曝光/显影SOP/WI，明确缺胶判定标准与首件确认，完成培训考核
+    l4: Control Plan/PFMEA图形完整性CCP更新并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无缺胶类不良，首件/AOI记录完整
+    l2: 点检表运行≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 曝光能量/对位/菲林状态
+    relevance: 高
+    basis: 蚀刻缺胶客诉
+  - dim: 法
+    check: 显影终点/显影液参数/侧蚀量
+    relevance: 高
+    basis: 图形缺胶
+  - dim: 机
+    check: 显影机/曝光机状态
+    relevance: 高
+    basis: 设备参数
+  - dim: 法
+    check: AOI/首件图形确认
+    relevance: 高
+    basis: 流出拦截
+  why_seed:
+  - why: 为什么在{process}工序出现蚀刻缺胶/图形覆盖不足？（L1·【法】）
+    answer: 待结合不良率分析曝光/显影异常导致干膜局部缺失的机理
+    evidence: '[规则:蚀刻缺胶+{process}]'
+  - why: 为什么曝光/显影参数未能保证图形完整？（L2·【法】）
+    answer: 待现场确认：曝光能量、显影参数、首件/AOI图形确认记录
+    evidence: '[待现场确认:曝光/显影/首件记录]'
+  kb_refs:
+  - 不良#35
+  - 不良#49
+  - 不良#80
+  - 不良#83
+  - 不良#85
+- id: etch_circuit_open
+  keywords:
+  - 开路
+  - 线路开路
+  - 蚀刻开路
+  - 线路断
+  - 蚀刻断线
+  - 蚀刻过度
+  processes:
+  - 蚀刻
+  - 线路
+  - 外层线路
+  defect_types:
+  - 电性
+  - 外观
+  domain_keywords:
+  - 开路
+  - 断线
+  - 蚀刻
+  - 线路
+  - 导体
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 短路
+  - 曝光对位
+  - PAD偏移
+  - 字符
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 蚀刻过度或线路受损导致导体间断形成开路
+    l2: '{process}蚀刻时间/速度/药液浓度偏离控制窗口，或前序显影不充分导致局部过蚀'
+    l3: 蚀刻SOP/Control Plan缺乏蚀刻速率窗口、显影质量确认与首件线宽抽查量化标准
+    l4: PFMEA未将蚀刻速率/显影质量纳入CCP及工程资料（线宽线距）变更验证
+  four_m1e:
+  - dim: 法
+    check: 蚀刻时间/速度/药液浓度与添加
+    relevance: 高
+    basis: 品质分析-开路TOP2蚀刻
+  - dim: 法
+    check: 前序显影质量/干膜完整性
+    relevance: 高
+    basis: 常见原因-显影不充分
+  - dim: 法
+    check: 线路设计/线宽线距可制造性评核
+    relevance: 中
+    basis: 常见原因-线路设计问题
+  - dim: 机
+    check: 喷淋压力/喷嘴/传送速度
+    relevance: 高
+    basis: 蚀刻设备状态
+  why_seed:
+  - why: 为什么在{process}工序出现线路开路？（L1·【机】）
+    answer: 待结合不良率分析蚀刻过度或线路损伤导致断开的机理
+    evidence: '[规则:开路+{process}]'
+  - why: 为什么蚀刻/显影参数偏离控制窗口？（L2·【法】）
+    answer: 待现场确认：蚀刻线参数、药液分析、显影质量与首件线宽测量
+    evidence: '[待现场确认:蚀刻参数/显影质量]'
+  d5_hints:
+    l1: 恢复{process}蚀刻时间/速度/药液浓度至Control Plan窗口，隔离异常批次并首件线宽/导通确认
+    l2: 建立蚀刻参数/药液分析/显影质量开班点检表，超差立即停线调整
+    l3: 修订蚀刻SOP/WI，明确蚀刻速率窗口与显影确认项，工程资料线宽可制造性复核
+    l4: 更新Control Plan/PFMEA，蚀刻速率纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无开路类不良，首件线宽/导通记录完整
+    l2: 点检表与药液分析记录≥2周完整，超差停线率100%
+    l3: SOP/WI受控发放，工程资料评核记录归档
+    l4: Control Plan/PFMEA/ECN已生效
+- id: pattern_circuit_short
+  keywords:
+  - 短路
+  - 线路短路
+  - 图电短路
+  - 图形短路
+  - 线路微短
+  processes:
+  - 图电
+  - 电镀
+  - 外层线路
+  - 线路
+  - 显影
+  - 干膜
+  - 压合
+  defect_types:
+  - 电性
+  domain_keywords:
+  - 短路
+  - 图电
+  - 曝光
+  - 菲林
+  - 显影
+  - 干膜
+  - 图形
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 毛刺
+  - 字符模糊
+  - FPC开盖
+  - 软硬结合
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 图形间绝缘间距不足或导体桥连导致线路短路
+    l2: '{process}曝光能量不足/菲林对位偏差或显影残留导致图形未正确分离'
+    l3: 图电/曝光SOP缺乏能量窗口、菲林对位与显影终点量化判定及首件确认标准
+    l4: PFMEA未将曝光能量/显影质量纳入CCP，菲林版本变更未做首件图形确认
+  four_m1e:
+  - dim: 机
+    check: 曝光能量/对位/CCD、显影机参数
+    relevance: 高
+    basis: 品质分析-短路TOP3图电
+  - dim: 法
+    check: 菲林质量/版本/对位Mark
+    relevance: 高
+    basis: 常见原因-菲林对位偏差
+  - dim: 法
+    check: 显影终点/显影残留检查
+    relevance: 高
+    basis: 常见原因-显影残留
+  - dim: 法
+    check: 图形间距/阻焊桥设计可制造性
+    relevance: 中
+    basis: 线路设计
+  why_seed:
+  - why: 为什么在{process}工序出现线路短路？（L1·【机】）
+    answer: 待结合不良率分析曝光/显影异常导致图形桥连的机理
+    evidence: '[规则:短路+{process}]'
+  - why: 为什么曝光/显影未能保证图形分离？（L2·【机】）
+    answer: 待现场确认：曝光能量记录、菲林对位/版本、显影参数与首件检查
+    evidence: '[待现场确认:曝光能量/菲林/显影]'
+  d5_hints:
+    l1: 校准{process}曝光能量/对位至规范窗口，确认菲林版本正确，首件图形/AOI确认无桥连后再量产
+    l2: 建立曝光能量/菲林/显影开班点检表，首件图形确认并记录
+    l3: 修订图电/曝光SOP/WI，明确能量/显影终点标准，完成培训考核
+    l4: 更新Control Plan/PFMEA，曝光/显影参数纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无短路类不良，首件图形确认记录完整
+    l2: 点检表运行≥2周，菲林版本核对100%
+    l3: SOP/WI受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效
+  kb_refs:
+  - 不良#84
+- id: drill_burr
+  keywords:
+  - 毛刺
+  - 孔毛刺
+  - 钻孔毛刺
+  - 孔口毛刺
+  - 孔披锋
+  - 披锋
+  - 孔口披锋
+  - 锡吹孔
+  - 孔粗不合格
+  processes:
+  - 钻孔
+  - 机械钻孔
+  - CNC
+  - FQC
+  - 检验
+  defect_types:
+  - 外观
+  - 尺寸
+  domain_keywords:
+  - 毛刺
+  - 披锋
+  - 钻咀
+  - 钻头
+  - 转速
+  - 进刀
+  - 孔加工
+  - 孔口
+  - 孔披锋
+  - 锡吹孔
+  - 孔粗不合格
+  forbidden_terms:
+  - 钉床
+  - 曝光
+  - PAD偏移
+  - 字符
+  - 蚀刻开路
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 钻孔出口/孔壁产生毛刺/孔口披锋，影响后续沉铜/贴装或在FQC检验流出
+    l2: 钻咀磨损、主轴转速/进刀速度组合不当或叠板厚度未补偿，导致切削异常产生毛刺
+    l3: 【执行层】钻孔SOP/刀具寿命标准缺乏钻咀磨损判定、转速进刀窗口与首件孔壁/孔口披锋检查量化要求
+    l4: 【管理层】Control Plan/PFMEA未将钻咀寿命/钻孔参数/孔口质量纳入CCP及换刀验证
+  four_m1e:
+  - dim: 机
+    check: 钻咀磨损/寿命、主轴转速/进刀速度
+    relevance: 高
+    basis: 品质分析-毛刺TOP5钻孔
+  - dim: 机
+    check: 主轴同心度/夹头压力/叠板厚度补偿
+    relevance: 高
+    basis: 改善建议-优化钻孔参数
+  - dim: 法
+    check: 换刀标准/MES刀具计数
+    relevance: 高
+    basis: 改善建议-及时更换钻头
+  - dim: 法
+    check: 首件孔壁/孔口毛刺检查
+    relevance: 中
+    basis: 钻孔良率88.5%预警
+  why_seed:
+  - why: 为什么在{process}工序出现孔毛刺？（L1·【机】）
+    answer: 待结合不良率分析钻削参数/刀具状态导致毛刺的机理
+    evidence: '[规则:毛刺+{process}]'
+  - why: 为什么钻咀/转速/进刀偏离工艺窗口？（L2·【机】）
+    answer: 待现场确认：钻咀寿命记录、转速进刀设定、主轴点检与首件孔壁检查
+    evidence: '[待现场确认:钻咀/转速/进刀]'
+  d5_hints:
+    l1: 更换磨损钻咀，校准{process}转速/进刀/叠板补偿至工艺窗口，首件孔壁/孔口无披锋确认后再量产
+    l2: 建立钻咀寿命/转速进刀开班点检表，FQC/AOI加检孔口披锋，超差立即换刀
+    l3: 修订钻孔SOP/WI，明确钻咀更换标准与首件孔壁检查，完成培训考核
+    l4: 更新Control Plan/PFMEA，钻咀寿命/钻孔参数纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无毛刺类不良，钻孔工序良率恢复≥98%，首件孔壁记录完整
+    l2: 点检表≥2周，换刀处置率100%
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  kb_refs:
+  - 不良#43
+  - 不良#62
+- id: drill_copper_slag
+  keywords:
+  - 铜渣
+  - 孔内铜渣
+  - 钻孔铜渣
+  - 孔铜屑
+  processes:
+  - 钻孔
+  - 机械钻孔
+  - CNC
+  defect_types:
+  - 外观
+  - 电性
+  domain_keywords:
+  - 铜渣
+  - 铜屑
+  - 钻孔
+  - 孔内
+  - 清洁
+  forbidden_terms:
+  - 钉床
+  - 曝光
+  - 字符
+  - 阻焊
+  l_m1e:
+  - 机
+  - 环
+  - 法
+  - 法
+  layer_semantics:
+    l1: 钻孔过程产生铜屑/铜渣残留孔内或板面，影响沉铜/电镀质量
+    l2: 吸尘/吹屑装置效能不足、钻咀异常或高叠板钻孔未及时清理导致铜渣累积
+    l3: 钻孔SOP缺乏孔内清洁确认、吸尘保养周期与异常批次处置量化标准
+    l4: PFMEA未将孔内清洁/吸尘维护纳入CCP及沉铜前检验联动
+  four_m1e:
+  - dim: 机
+    check: 吸尘/吹屑装置、钻咀状态
+    relevance: 高
+    basis: 品质分析-铜渣TOP6钻孔
+  - dim: 环
+    check: 钻孔区清洁/吸尘管道维护
+    relevance: 高
+    basis: 孔内异物
+  - dim: 法
+    check: 沉铜前孔内检验/刷板工艺
+    relevance: 中
+    basis: 后续工序影响
+  - dim: 法
+    check: 叠板数/进刀参数与排屑能力匹配
+    relevance: 中
+    basis: 钻孔工艺
+  why_seed:
+  - why: 为什么在{process}工序出现孔内铜渣？（L1·【机】）
+    answer: 待结合不良率分析钻削排屑/清洁不足导致铜渣残留的机理
+    evidence: '[规则:铜渣+{process}]'
+  - why: 为什么排屑/吸尘未能有效清除铜屑？（L2·【环】）
+    answer: 待现场确认：吸尘装置点检、孔内清洁记录、钻咀与叠板参数
+    evidence: '[待现场确认:吸尘/孔内清洁]'
+  d5_hints:
+    l1: 清理/修复吸尘吹屑系统，更换异常钻咀，异常批次100%孔内检查/刷板后再送沉铜
+    l2: 建立吸尘保养/孔内清洁开班点检表，沉铜前加严孔内抽检
+    l3: 修订钻孔SOP，明确排屑能力与叠板数匹配及孔内清洁确认项
+    l4: Control Plan/PFMEA增加孔内清洁CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无铜渣类不良，沉铜前孔内抽检100%合格
+    l2: 吸尘保养记录≥2周完整
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+- id: drill_hole_offset
+  keywords:
+  - 孔偏
+  - 孔位偏
+  - 钻孔偏位
+  - 孔位超差
+  - 孔位不准
+  processes:
+  - 钻孔
+  - 机械钻孔
+  - CNC
+  defect_types:
+  - 尺寸
+  domain_keywords:
+  - 孔偏
+  - 孔位
+  - 钻孔
+  - 对位
+  - 涨缩
+  - CCD
+  forbidden_terms:
+  - PAD偏移
+  - 字符
+  - 钉床
+  - 曝光曝反
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 钻孔孔位相对设计坐标超差，影响层间对准与装配
+    l2: 钻孔机CCD对位/涨缩补偿未校准或叠板涨缩批次异常，当班首件未拦截
+    l3: Control Plan缺乏孔位全尺寸/X-RAY测量标准及超限停线规则
+    l4: PFMEA未将孔位精度纳入CCP及涨缩数据变更验证
+  four_m1e:
+  - dim: 机
+    check: 钻孔CCD对位/涨缩补偿/夹具
+    relevance: 高
+    basis: 品质分析-孔偏TOP8
+  - dim: 料
+    check: 基板涨缩批次/TG一致性
+    relevance: 中
+    basis: 孔位偏差
+  - dim: 法
+    check: 首件孔位/X-RAY全孔测量
+    relevance: 高
+    basis: 尺寸管控
+  - dim: 法
+    check: 工程资料孔位公差与可制造性
+    relevance: 中
+    basis: 设计
+  why_seed:
+  - why: 为什么在{process}工序出现孔位偏位？（L1·【机】）
+    answer: 待结合不良率分析对位/涨缩导致孔位超差的机理
+    evidence: '[规则:孔偏+{process}]'
+  - why: 为什么CCD/涨缩补偿未能拦截？（L2·【机】）
+    answer: 待现场确认：CCD对位记录、涨缩数据、首件全孔测量结果
+    evidence: '[待现场确认:CCD/涨缩/孔位测量]'
+  d5_hints:
+    l1: 校准{process}钻孔CCD/涨缩补偿，首件全孔X-RAY/AOI测量合格后再量产
+    l2: 建立孔位/涨缩开班点检与首件全孔确认表
+    l3: 修订钻孔SOP，明确孔位测量标准与超限处置
+    l4: Control Plan/PFMEA孔位精度纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无孔偏类不良，首件全孔记录完整
+    l2: 点检表≥2周完整
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+- id: develop_residue
+  keywords:
+  - 显影不净
+  - 显影不足
+  - 显影残留
+  - 残膜
+  - 阻焊显影不净
+  - 干膜残胶
+  - 氧化显影
+  - 焊盘氧化
+  - 侧蚀过大
+  - 返冲显影
+  processes:
+  - 阻焊
+  - 线路
+  - 外层线路
+  - 干膜
+  - 显影
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 显影
+  - 残膜
+  - 侧蚀
+  - 氧化
+  - 曝光能量
+  - 黑油
+  - 显影不净
+  - 焊盘氧化
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 字符模糊
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}显影不彻底或侧蚀过大导致残膜/焊盘边缘油墨异常（阻焊/线路均适用，可致氧化、立碑或图形不良）'
+    l2: 曝光能量过高(如11格)漏虚光/薄板翘曲受光不均；显影液老化或私自返冲显影导致过度侧蚀/残膜
+    l3: 【执行层】显影/曝光SOP缺能量窗口(如9-10格)、侧蚀切片标准(≤30μm)、显影液分析周期及禁止无记录返冲
+    l4: 【管理层】PFMEA/Control Plan未将显影侧蚀、曝光能量与显影液分析纳入CCP及ECN横展
+  four_m1e:
+  - dim: 法
+    check: 显影液浓度/温度/时间/侧蚀量
+    relevance: 高
+    basis: A102氧化显影; PL0120291C侧蚀63μm
+  - dim: 法
+    check: 曝光能量/黑油吸光/薄板翘曲
+    relevance: 高
+    basis: A102-651-03694W40
+  - dim: 机
+    check: 显影机喷嘴/过滤/循环
+    relevance: 高
+    basis: 显影设备
+  - dim: 法
+    check: 禁止私自返冲/首件切片
+    relevance: 高
+    basis: PL0120291C
+  why_seed:
+  - why: 为什么在{process}工序出现显影不净/氧化/侧蚀异常？（L1·【法】）
+    answer: 曝光能量/显影参数偏离工艺窗口，导致残膜未清除或侧蚀过大
+    evidence: '[规则:显影不净+{process}]'
+  - why: 为什么显影/曝光参数偏离窗口？（L2·【法】）
+    answer: 曝光能量过高、显影液超期未分析或私自返冲显影，当班未执行首件切片确认
+    evidence: '[待现场确认:曝光/显影/侧蚀记录]'
+  d5_hints:
+    l1: 降低曝光能量至规范窗口(如9-10格)；恢复显影参数并显影液分析；隔离异常批100%相关位复检，首件切片侧蚀≤30μm确认后再量产
+    l2: 显影液分析/参数开班点检；AVI切屏1s；40倍CCD加检小焊盘/残膜位；禁止无记录返冲
+    l3: 修订显影/曝光SOP，明确能量窗口、侧蚀标准与返冲禁令，完成培训考核
+    l4: Control Plan/PFMEA显影/曝光CCP及ECN横展至同工序
+  d6_hints:
+    l1: 连续3批次无显影/氧化/残膜类不良，侧蚀切片记录合格
+    l2: 显影液分析记录≥2周按周期完成，超差停线处置率100%
+    l3: SOP/WI受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常
+  kb_refs:
+  - 不良#7
+- id: plating_delamination
+  keywords:
+  - 分层
+  - 板分层
+  - 铜层分离
+  - 沉铜分层
+  - 层间分离
+  - 分层起泡
+  - 黑影后钻孔再板电需开微蚀缸
+  - 黑影后钻孔再板电需开微蚀缸（4M）
+  - 孔壁与内层分离
+  processes:
+  - 沉铜
+  - 电镀
+  - 层压
+  - 压合
+  defect_types:
+  - 外观
+  - 电性
+  domain_keywords:
+  - 分层
+  - 沉铜
+  - 结合力
+  - 层间
+  - 电镀
+  - 黑影后钻孔再板电需开微蚀缸
+  - 黑影后钻孔再板电需开微蚀缸（4M）
+  - 孔壁与内层分离
+  forbidden_terms:
+  - 钉床
+  - 字符
+  - 阻焊起泡
+  l_m1e:
+  - 机
+  - 料
+  - 法
+  - 法
+  layer_semantics:
+    l1: 层间或铜层与基材结合力不足导致分层/分离
+    l2: 沉铜/电镀参数异常、孔壁清洁不足或压合热压窗口偏离导致结合力下降
+    l3: 沉铜SOP缺乏孔壁微蚀/活化参数、结合力测试与首件切片量化标准
+    l4: PFMEA未将沉铜结合力/压合参数纳入CCP及材料变更验证
+  four_m1e:
+  - dim: 机
+    check: 沉铜线参数/孔壁清洁/微蚀
+    relevance: 高
+    basis: 品质分析-分层TOP9沉铜
+  - dim: 料
+    check: 基板/PP批次/储存条件
+    relevance: 高
+    basis: 层间结合
+  - dim: 法
+    check: 压合温度/压力/时间窗口
+    relevance: 中
+    basis: 层压工序
+  - dim: 法
+    check: 沉铜前孔壁检验/刷板
+    relevance: 高
+    basis: 钻孔铜渣关联
+  why_seed:
+  - why: 为什么在{process}工序出现板分层/层间分离？（L1·【料】）
+    answer: 待结合不良率分析沉铜/压合结合力不足的机理
+    evidence: '[规则:分层+{process}]'
+  - why: 为什么沉铜/压合参数或孔壁状态异常？（L2·【机】）
+    answer: 待现场确认：沉铜参数、孔壁清洁、压合曲线与首件切片
+    evidence: '[待现场确认:沉铜/压合/切片]'
+  d5_hints:
+    l1: 恢复沉铜/电镀参数至规范，加强孔壁清洁，异常批次切片/结合力测试后再流转
+    l2: 建立沉铜参数/孔壁检查开班点检表
+    l3: 修订沉铜SOP，明确微蚀/活化窗口与首件切片标准
+    l4: Control Plan/PFMEA结合力纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无分层类不良，沉铜工序良率≥97%
+    l2: 点检/切片记录≥2周完整
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  kb_refs:
+  - 不良#82
+  - 不良#102
+- id: etch_unclean
+  keywords:
+  - 蚀刻不净
+  - 蚀刻不足
+  - 残铜
+  - 线路缺口
+  - 欠蚀
+  - 铜残留
+  - 碱性蚀刻退膜不净
+  processes:
+  - 蚀刻
+  - 线路
+  - 外层线路
+  defect_types:
+  - 电性
+  - 外观
+  domain_keywords:
+  - 蚀刻
+  - 残铜
+  - 不净
+  - 铜残留
+  - 欠蚀
+  - 碱性蚀刻退膜不净
+  forbidden_terms:
+  - 开路
+  - 断线
+  - 钉床
+  - 字符
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 蚀刻速率不足或喷淋覆盖不均导致铜残留（欠蚀），存在短路风险
+    l2: '{process}蚀刻时间/速度/药液浓度偏低或喷嘴堵塞，当班未识别'
+    l3: 蚀刻SOP缺乏药液分析周期、蚀刻速率窗口与首件残铜检查标准
+    l4: PFMEA未将蚀刻速率/药液维护纳入CCP
+  four_m1e:
+  - dim: 法
+    check: 蚀刻时间/速度/药液浓度
+    relevance: 高
+    basis: 蚀刻不净
+  - dim: 机
+    check: 喷淋压力、喷嘴状态、传送速度
+    relevance: 高
+    basis: 蚀刻设备
+  - dim: 料
+    check: 蚀刻液批次、添加量记录
+    relevance: 中
+    basis: 药液状态
+  - dim: 环
+    check: 温度/循环过滤系统
+    relevance: 中
+    basis: 工艺环境
+  why_seed:
+  - why: 为什么在{process}工序出现蚀刻不净/残铜？（L1·【机】）
+    answer: 待结合不良率分析蚀刻不足导致铜残留的机理
+    evidence: '[规则:蚀刻不净+{process}]'
+  - why: 为什么蚀刻速率/覆盖不足？（L2·【法】）
+    answer: 待现场确认：蚀刻线参数、药液分析、喷嘴点检记录
+    evidence: '[待现场确认:蚀刻参数与药液分析]'
+  d5_hints:
+    l1: 恢复{process}蚀刻时间/速度/药液浓度至规范窗口，清理喷嘴，首件残铜检查合格后再量产
+    l2: 建立蚀刻参数/药液分析开班点检表
+    l3: 修订蚀刻SOP，明确蚀刻速率与残铜检查标准
+    l4: Control Plan/PFMEA蚀刻速率纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无残铜类不良，蚀刻工序良率≥98%
+    l2: 药液分析记录≥2周按周期完成
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  kb_refs:
+  - 不良#88
+- id: solder_mask_defect
+  keywords:
+  - 阻焊不良
+  - 油墨起泡
+  - 油墨脱落
+  - 阻焊杂质
+  - 阻焊起泡
+  - 绿油起泡
+  - 气泡
+  - 阻焊气泡
+  - 绿油上 IC
+  - 绿油上
+  - IC
+  processes:
+  - 阻焊
+  - 绿油
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 阻焊
+  - 油墨
+  - 起泡
+  - 气泡
+  - 绿油
+  - 绿油上 IC
+  - 绿油上
+  - IC
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 字符
+  - 蚀刻
+  l_m1e:
+  - 料
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}阻焊油墨局部起泡/气泡导致附着力或绝缘性下降'
+    l2: 油墨粘度/批次异常、预烤/后烤曲线偏离或印刷厚度不均导致气体 trapped
+    l3: 阻焊SOP缺乏油墨粘度、烤板曲线与首件切片/附着力量化标准
+    l4: PFMEA未将阻焊油墨/固化曲线纳入CCP
+  four_m1e:
+  - dim: 料
+    check: 阻焊油墨粘度/批次、有效期
+    relevance: 高
+    basis: 油墨类异常
+  - dim: 法
+    check: 印刷参数、预烤/后烤曲线
+    relevance: 高
+    basis: 阻焊工艺
+  - dim: 机
+    check: 印刷机刮刀/网版状态
+    relevance: 中
+    basis: 印刷设备
+  - dim: 人
+    check: 油墨使用前搅拌/脱泡规范
+    relevance: 中
+    basis: 操作规范
+  why_seed:
+  - why: 为什么在{process}工序出现阻焊起泡/气泡？（L1·【料】）
+    answer: 待结合不良率分析油墨/固化异常导致起泡的机理
+    evidence: '[规则:阻焊起泡+{process}]'
+  - why: 为什么油墨/烤板参数偏离规范？（L2·【法】）
+    answer: 待现场确认：油墨粘度测试、烤板曲线、网版与刮刀状态
+    evidence: '[待现场确认:油墨与固化记录]'
+  d5_hints:
+    l1: 更换异常油墨批次，恢复预烤/后烤曲线至规范，首件切片/附着力确认后再量产
+    l2: 建立油墨粘度/烤板曲线开班点检表
+    l3: 修订阻焊SOP/WI，明确油墨搅拌脱泡与烤板标准
+    l4: Control Plan/PFMEA阻焊油墨/固化纳入CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次无起泡类不良，阻焊工序良率≥97%
+    l2: 点检记录≥2周完整
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  kb_refs:
+  - 不良#8
+- id: aoi_escape
+  keywords:
+  - 漏检
+  - 流出
+  - AOI漏
+  - 检验漏
+  - 撞断线
+  - AOI撞断线
+  - 断线流出
+  - 批量撞断线
+  - 检验漏失
+  - 补油不良
+  processes:
+  - AOI
+  - 检验
+  - 出货检验
+  - FQC
+  - 外层线路
+  defect_types:
+  - 外观
+  domain_keywords:
+  - AOI
+  - 漏检
+  - 撞断
+  - 断线
+  - 检验
+  - 流出
+  - 检验漏失
+  - 补油不良
+  - AOI撞断线
+  forbidden_terms:
+  - 钉床
+  - 树脂塞孔
+  - 曝光曝反
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}AOI/检验程序未覆盖撞断线/断线类缺陷特征或设备状态异常导致不良流出'
+    l2: AOI程序缺陷库/阈值设置不当、设备校准偏差或当班未执行首件/换型确认
+    l3: 【执行层】AOI程序变更/新缺陷SOP缺乏验证、阈值评审与目检复核量化要求
+    l4: 【管理层】PFMEA/Control Plan未将AOI程序有效性/设备校准纳入CCP
+  d5_hints:
+    l1: 立即隔离异常批次，100%相关位复检；暂停出货直至复检合格
+    l2: 更新AOI程序/缺陷库并验证检出率；设备校准与光源/镜头点检
+    l3: 修订AOI程序变更SOP，明确验证样本与阈值评审，完成培训考核
+    l4: Control Plan/PFMEA增加AOI程序/CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类漏检/流出，复检记录完整
+    l2: AOI程序验证/设备校准记录≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: AOI程序/阈值、抽样方案
+    relevance: 高
+    basis: 检出/流出
+  - dim: 机
+    check: AOI设备校准、光源/镜头
+    relevance: 高
+    basis: 检测设备
+  - dim: 人
+    check: 检验员目检复核频次
+    relevance: 中
+    basis: 人工复核
+  why_seed:
+  - why: 为什么不良品未被{process}工序拦截而流出？（L1·【机】）
+    answer: AOI/检验程序未覆盖该缺陷特征或阈值设置不当
+    evidence: '[规则:漏检流出+{process}]'
+  - why: 为什么检验程序/阈值未覆盖？（L2·【法】）
+    answer: 待现场确认：AOI程序版本、缺陷库、当班检验记录
+    evidence: '[待现场确认:AOI程序与检验记录]'
+  kb_refs:
+  - 不良#13
+  - 不良#14
+  - 不良#50
+- id: board_thickness_oversize
+  keywords:
+  - 板厚超差
+  - 板厚偏大
+  - 厚度超差
+  - 板厚不合格
+  - 厚度不合格
+  - 板厚NG
+  - 金手指板厚偏薄
+  processes:
+  - 层压
+  - 压合
+  - 阻焊
+  - 字符
+  - 绿油
+  - 测试
+  defect_types:
+  - 尺寸
+  domain_keywords:
+  - 板厚
+  - 厚度
+  - 超差
+  - 测厚
+  - 白油
+  - 叠层
+  - 板厚偏大
+  - 金手指板厚偏薄
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 曝光曝反
+  l_m1e:
+  - 料
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}后实测板厚超出图纸/EQ标准（须明确量测是否含白油/字符层；压合叠层与成品总厚度定义不一致时以EQ为准）'
+    l2: 叠层设计/EQ厚度定义与现场量测口径不一致，或压合热压/阻焊/字符工艺参数偏离窗口导致总厚度超差
+    l3: 【执行层】板厚评估SOP缺乏叠层/白油/字符厚度计入规则、EQ优先级及测厚点位/量具/是否含油墨层量化标准
+    l4: 【管理层】PFMEA/Control Plan未将板厚测控、EQ变更验证与产线测厚口径统一纳入CCP
+  d5_hints:
+    l1: 隔离异常批次，复核EQ/工艺单/客户图纸厚度定义与实测数据（含是否计油墨层），确认处置（返工/报废/特采）并通知客户
+    l2: 统一测厚点位/量具/是否含油墨层口径，压合热压曲线恢复至规范窗口，首件复测3点以上板厚
+    l3: 修订板厚评估与测厚SOP/WI，明确EQ优先级、白油/字符厚度计入规则与首件确认
+    l4: Control Plan/PFMEA板厚CCP更新并完成ECN横展至压合/阻焊/字符工序
+  d6_hints:
+    l1: 连续3批次板厚在规范窗口内，测厚记录含点位/量具/是否含油墨层口径完整
+    l2: 测厚口径统一稽核≥2周，EQ与实测偏差处置率100%
+    l3: SOP/WI受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效，CCP监控连续3批无异常
+  four_m1e:
+  - dim: 法
+    check: 叠层设计/EQ确认/工艺单厚度标准优先级（含白油层）
+    relevance: 高
+    basis: LessonLearn-SPC133板厚超差
+  - dim: 料
+    check: 整版白油/字符油墨厚度对总板厚贡献
+    relevance: 高
+    basis: 白油全覆盖结构
+  - dim: 机
+    check: 卡尺/测厚仪量测方法是否含油墨层
+    relevance: 高
+    basis: 现场量测无法避开白油
+  - dim: 环
+    check: 阻焊油墨厚度与焊盘高低差对SMT刷锡影响
+    relevance: 中
+    basis: 连锡/虚焊风险
+  why_seed:
+  - why: 为什么{process}工序后板厚超出图纸/EQ标准？（L1·【料】）
+    answer: 叠层/白油/字符厚度计入规则与EQ或客户图纸不一致，或压合后总厚度超差
+    evidence: '[规则:板厚超差+{process}]'
+  - why: 为什么厚度评估与量测口径不一致？（L2·【法】）
+    answer: EQ/工艺单未明确是否含油墨层，或现场卡尺/测厚仪点位与客户验收口径不一致
+    evidence: '[待现场确认:EQ工艺单与测厚记录]'
+  - why: 为什么板厚测控SOP/点检在该批次未能拦截？（L3·【法】）
+    answer: 【执行层】板厚评估SOP缺乏叠层/白油/字符厚度计入规则、EQ优先级及测厚点位/量具/是否含油墨层量化标准
+    evidence: '[待现场确认:测厚记录与SOP]'
+  - why: 为什么PFMEA/Control Plan未将板厚纳入CCP？（L4·【法】）
+    answer: 【管理层】PFMEA/Control Plan未将板厚测控、EQ变更验证与产线测厚口径统一纳入CCP
+    evidence: '[规则:board_thickness_oversize]'
+  kb_refs:
+  - 不良#24
+  - 不良#81
+- id: routing_oversize
+  keywords:
+  - 槽孔漏锣
+  - 槽孔偏大
+  - 漏锣
+  - 多锣
+  - 板边缺损
+  - 外形多锣
+  - 锣带重叠
+  - 局部尺寸偏小
+  - 缺口
+  - 板边缺口
+  - 外形缺口
+  - 锣型尺寸偏小
+  processes:
+  - 成型
+  - CNC
+  - 锣板
+  - 铣边
+  - 工程
+  defect_types:
+  - 尺寸
+  domain_keywords:
+  - 槽孔漏锣
+  - 槽孔偏大
+  - 漏锣
+  - 锣刀
+  - 断刀
+  - 补锣
+  - 外形
+  - 尺寸
+  forbidden_terms:
+  - 涨缩
+  - MARK点
+  - 压合
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 成型锣切未到位或重复多锣导致外形/槽位尺寸超差
+    l2: 断刀后未按流程补锣、锣刀路径重叠或精修刀具遗漏，当班首件/底板测量未拦截
+    l3: 【执行层】成型断刀处理SOP/IPQC测量SOP缺乏补锣确认与全尺寸（含凹槽/槽孔长度）量化要求
+    l4: 【管理层】Control Plan/PFMEA未将断刀补锣与外形全尺寸纳入CCP及ECN横展
+  d5_hints:
+    l1: 隔离异常批次，按断刀/槽孔流程补锣或报废；首件/底板全尺寸（含槽孔长度/凹槽）复测合格后再流转
+    l2: 梳理断刀处理流程并培训；底板抽检改为每轴1set全尺寸测量，槽孔位加测长度
+    l3: 修订成型IPQC作业指导书（ZL-QD-IPQC-07），明确凹槽/全尺寸测量与断刀补锣
+    l4: Control Plan/PFMEA更新断刀与外形尺寸CCP并完成ECN
+  d6_hints:
+    l1: 连续3批次外形全尺寸合格，断刀批次100%补锣记录完整
+    l2: 断刀流程稽核≥2周，补锣确认率100%
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 断刀补锣流程/锣带程式/粗精锣路径
+    relevance: 高
+    basis: 13692456断刀未补锣; VW316锣型尺寸偏小
+  - dim: 机
+    check: 锣刀寿命/自动检测/断刀报警
+    relevance: 高
+    basis: 品质分析-成型尺寸
+  - dim: 法
+    check: 首件/底板全尺寸与凹槽位置测量
+    relevance: 高
+    basis: FQC未测凹槽流出
+  - dim: 法
+    check: 3D测量程式（三点拟合 vs 点到点）
+    relevance: 中
+    basis: LessonLearn
+  why_seed:
+  - why: 为什么{process}后外形/槽位尺寸超差？（L1·【机】）
+    answer: 待结合不良现象分析断刀/多锣/未锣到位机理
+    evidence: '[规则:外形尺寸+{process}]'
+  - why: 为什么断刀/锣带控制失效？（L2·【法】）
+    answer: 待现场确认：断刀记录、补锣确认、锣带版本、全尺寸测量
+    evidence: '[待现场确认:断刀/锣带/测量记录]'
+  kb_refs:
+  - 不良#19
+  - 不良#20
+  - 不良#25
+  - 不良#44
+  - 不良#45
+  - 不良#59
+  - 不良#92
+- id: laser_carbon_microshort
+  keywords:
+  - 激光碳化
+  - 碳化
+  - 覆盖膜激光
+  - CVL激光
+  processes:
+  - 激光
+  - 外形
+  - FPC
+  - 覆盖膜
+  defect_types:
+  - 外观
+  - 电性
+  four_m1e:
+  - dim: 机
+    check: 激光切割机能力/能量/速度参数
+    relevance: 高
+    basis: LessonLearn-FPC激光碳化
+  - dim: 法
+    check: 黑色覆盖膜激光后清洁时效与SOP
+    relevance: 高
+    basis: 碳化物质未及时清理
+  - dim: 料
+    check: 覆盖膜颜色（黑色）对碳化识别与清洁影响
+    relevance: 中
+    basis: 无法有效识别碳化程度
+  - dim: 法
+    check: 线宽线距较小时是否改一字模成型
+    relevance: 中
+    basis: 样品阶段评估
+  why_seed:
+  - why: 为什么在{process}工序出现激光碳化或微短？
+    answer: 激光切割黑色覆盖膜/CVL产生碳化残留，清理不彻底或放置过久形成微短
+    evidence: '[规则:激光碳化+{process}]'
+  - why: 为什么碳化残留未有效去除？
+    answer: 待现场确认：激光参数、切割后清洁时效记录、电测/显微镜复测结果
+    evidence: '[待现场确认:激光参数与清洁记录]'
+- id: stiffener_delamination
+  keywords:
+  - 加强板脱落
+  - 钢片脱落
+  - 补强脱落
+  - 结合力下降
+  - 钢片剥离
+  processes:
+  - 贴合
+  - 回流焊
+  - SMT
+  - FPC
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 料
+    check: 背胶胶系选型（丙烯酸 vs 索尼D3451-250等）
+    relevance: 高
+    basis: LessonLearn-FPC加强板脱落
+  - dim: 法
+    check: 双85℃ 96H+静放2H剥离力测试要求
+    relevance: 高
+    basis: 样品评核标准
+  - dim: 环
+    check: 胶膜储存湿度/吸湿控制
+    relevance: 中
+    basis: 丙烯酸吸湿后粘性衰减
+  - dim: 机
+    check: 两次回流焊热历程对小面积钢片的影响
+    relevance: 中
+    basis: 电池板易聚热
+  why_seed:
+  - why: 为什么{process}后FPC加强板/钢片脱落或结合力下降？
+    answer: 背胶胶系不耐湿热/多次回流，或吸湿后粘性衰减导致剥离
+    evidence: '[规则:加强板脱落+{process}]'
+  - why: 为什么胶系或储存条件不满足要求？
+    answer: 待现场确认：胶膜型号与批次、剥离力测试报告、回流焊曲线及储存记录
+    evidence: '[待现场确认:胶膜与剥离力测试]'
+- id: qr_code_defect
+  keywords:
+  - 二维码
+  - 重码
+  - 错码
+  - 扫码不过
+  - 二维码偏位
+  - 二维码漏铜
+  - 二维码等级
+  - 二维码缺损
+  - 二维码类
+  processes:
+  - 字符
+  - 喷码
+  - 镭雕
+  - 丝印
+  - 激光
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 法
+    check: 喷码防重码/联网防呆、程序变动首中末件检验
+    relevance: 高
+    basis: LessonLearn-二维码异常
+  - dim: 机
+    check: 喷码延时/激光能量速度/标刻深度参数文件化
+    relevance: 高
+    basis: 漏铜与等级不足
+  - dim: 法
+    check: 二维码等级AB级要求、过炉2次(维修3次)后复测
+    relevance: 高
+    basis: 客户二维码标准
+  - dim: 人
+    check: SET/PCS设定核对、空格大小写检测、全检SET二维码
+    relevance: 高
+    basis: 设定失误与漏检
+  - dim: 法
+    check: 二维码位置设计是否考虑丝印/制程偏差
+    relevance: 中
+    basis: 偏位案例
+  why_seed:
+  - why: 为什么在{process}工序出现二维码{abnormal}？
+    answer: 喷码/激光参数或防呆设置不当，或二维码位置超出制程能力导致偏位/漏铜/等级不足
+    evidence: '[规则:二维码异常+{process}]'
+  - why: 为什么参数/防呆/位置控制失效？
+    answer: 待现场确认：喷码/激光参数文件、防重码设置、等级测试报告、首件全SET扫码记录
+    evidence: '[待现场确认:二维码参数与等级测试]'
+  domain_keywords:
+  - 二维码类
+  kb_refs:
+  - 不良#27
+  d5_hints:
+    l1: 依设备特性做防呆/密保；程序变动后首中末件检验
+    l2: 参数文件化；二维码 100% 等级测试
+    l3: 改每 PCS 设定；自动检查设备首检整个拼版
+    l4: 设计时考虑制程能力，位置下移
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+- id: film_imprint
+  keywords:
+  - 菲林印
+  - 块状菲林印
+  - 板面菲林印
+  - 菲林擦花
+  - 菲林擦伤
+  - 菲林划伤
+  - 定位菲林擦花
+  processes:
+  - 阻焊
+  - 曝光
+  - 绿油
+  - 线路
+  - 外层线路
+  - 干膜
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 菲林
+  - 擦花
+  - 擦伤
+  - 菲林印
+  - 对位
+  - 曝光
+  - 菲林擦花
+  forbidden_terms:
+  - 钉床
+  - 钻咀
+  - 钻孔
+  - 漏钻
+  - 树脂塞孔
+  l_m1e:
+  - 法
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}菲林/干膜在搬运、对位或周转过程中机械擦碰导致图形损伤、擦痕或异物转移'
+    l2: 【机】菲林台面/周转架防护设计存在缺陷（缺乏专用防护垫/存在毛刺风险点），且点检标准未明确针对物理损伤的检查要求
+    l3: 【执行层】菲林搬运/对位SOP缺乏防护垫使用、清洁频次与双人复核量化标准，导致操作依据模糊
+    l4: 【管理层】PFMEA/Control Plan未将菲林保护与版本/方向管控纳入关键过程控制（CCP/OPC）及变更验证
+  d5_hints:
+    l1: 菲林工位加装防擦碰保护条/专用周转架与机械限位，规范取放路径；换型首件图形确认后再量产（工程防错为主）
+    l2: 菲林工位增加防护垫/周转架与取放规范培训，每班开班清洁台面/手套并记录
+    l3: 修订{process}菲林搬运/对位SOP/WI，明确防护、清洁与首件确认标准，完成培训考核
+    l4: 更新Control Plan/PFMEA，菲林保护纳入关键过程控制并完成ECN横展至同工序
+  d6_hints:
+    l1: 连续3批次无菲林擦花/损伤，首件图形确认记录完整
+    l2: 菲林工位清洁/防护稽核≥2周，违规处置率100%
+    l3: SOP/WI受控发放，双人复核记录连续3批完整
+    l4: Control Plan/PFMEA/ECN已生效，关键过程控制监控连续3批无异常
+  four_m1e:
+  - dim: 法
+    check: 菲林取放/搬运动作与防护SOP
+    relevance: 高
+    basis: 菲林擦花客诉
+  - dim: 法
+    check: 菲林周转防护/存放/对位SOP
+    relevance: 高
+    basis: LessonLearn-菲林印
+  - dim: 法
+    check: 曝光方式（LDI vs 菲林）、预烤/静止时间
+    relevance: 高
+    basis: LessonLearn-菲林印
+  - dim: 机
+    check: 菲林对位/安装工位防擦碰装置
+    relevance: 中
+    basis: 对位周转
+  why_seed:
+  - why: 为什么在{process}工序出现菲林擦花/菲林印？（L1·【法】）
+    answer: 菲林/干膜搬运、对位或周转过程中防护不足导致机械擦碰或图形损伤
+    evidence: '[规则:菲林擦花+{process}]'
+  - why: 为什么菲林保护/对位流程未能拦截？（L2·【机】）
+    answer: 菲林台面/周转架防护设计存在缺陷，且点检标准未明确针对物理损伤的检查要求
+    evidence: '[待现场确认:菲林搬运/对位/清洁记录]'
+  kb_refs:
+  - 不良#51
+- id: solder_mask_step_height
+  keywords:
+  - 高低差
+  - 焊盘高低
+  - SMT连锡
+  - 拒焊
+  - 上锡不良
+  - 最小焊盘
+  - 掉油上锡
+  - 固定位掉油
+  - 上锡
+  - 最小焊盘油墨高低差
+  - 固定位掉油上锡
+  processes:
+  - 阻焊
+  - 绿油
+  - SMT
+  - FQC
+  defect_types:
+  - 外观
+  - 尺寸
+  domain_keywords:
+  - 高低差
+  - 上锡
+  - 掉油
+  - 连锡
+  - 拒焊
+  - 阻焊
+  - 最小焊盘油墨高低差
+  - 固定位掉油上锡
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 树脂塞孔
+  l_m1e:
+  - 料
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}阻焊油墨局部偏厚/高低差或掉油导致SMT上锡异常（连锡/虚焊/拒焊）'
+    l2: 厚铜两次印刷/网目选择不当、返工加印或最小焊盘位置油墨厚度超出工艺窗口
+    l3: 【执行层】阻焊厚度SOP缺乏最小焊盘切片标准、网目/印刷次数与返工加印量化要求
+    l4: 【管理层】PFMEA/Control Plan未将阻焊厚度/高低差纳入CCP
+  d5_hints:
+    l1: 隔离异常批次；最小焊盘位置切片确认厚度，调整网目/印刷参数或返工处置
+    l2: 建立阻焊厚度/高低差开班点检与首件切片记录
+    l3: 修订阻焊SOP/WI，明确最小焊盘厚度标准与返工加印规则
+    l4: Control Plan/PFMEA阻焊厚度CCP更新并完成ECN
+  d6_hints:
+    l1: 连续3批次最小焊盘高低差合格，SMT上锡无异常
+    l2: 点检/切片记录≥2周完整
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 阻焊厚度管控标准（含最小焊盘位置）
+    relevance: 高
+    basis: LessonLearn-最小焊盘高低差
+  - dim: 法
+    check: 厚铜两次印刷/网框网目与返工加印控制
+    relevance: 高
+    basis: 厚度超出管控
+  - dim: 料
+    check: 整版白油结构对总油墨厚度影响
+    relevance: 中
+    basis: 上海结构案例
+  - dim: 机
+    check: 阻焊首件及出货切片高低差监控
+    relevance: 高
+    basis: 知识沉淀
+  why_seed:
+  - why: 为什么在{process}工序最小焊盘出现高低差导致SMT连锡/拒焊？
+    answer: 阻焊油墨局部偏厚形成台阶，影响刷锡量——过高连锡、过低虚焊
+    evidence: '[规则:焊盘高低差+{process}]'
+  - why: 为什么阻焊厚度在最小焊盘超标？
+    answer: 待现场确认：最小焊盘切片厚度、网目/印刷次数、厚铜工艺及返工加印记录
+    evidence: '[待现场确认:阻焊切片与印刷参数]'
+  kb_refs:
+  - 不良#26
+  - 不良#46
+- id: drill_miss
+  keywords:
+  - 漏钻
+  - 掉刀
+  - 断刀
+  - 钻孔不良
+  - 孔位漏
+  - 未钻孔
+  - 少孔
+  - 树脂塞孔漏钻
+  - 塞孔漏钻
+  - 钻孔漏钻
+  - 钻孔钻反
+  processes:
+  - 钻孔
+  - 机械钻孔
+  - CNC
+  - 电镀
+  defect_types:
+  - 外观
+  - 尺寸
+  domain_keywords:
+  - 漏钻
+  - 掉刀
+  - 断刀
+  - 钻咀
+  - 主轴
+  - 刀具寿命
+  - 钻孔
+  - 孔位
+  - 钻孔漏钻
+  - 树脂塞孔漏钻
+  - 钻孔钻反
+  forbidden_terms:
+  - 钉床
+  - PIN针
+  - 曝光对位
+  - PAD偏移
+  - Mark对位
+  - 菲林
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}钻机掉刀/断刀或钻咀异常导致孔位漏加工或未完整钻孔'
+    l2: 钻咀寿命超限或主轴/夹头状态异常，当班点检与换刀流程未能识别并拦截
+    l3: 【执行层】换刀/点检SOP及MES刀具计数、超限锁机规则未量化或未有效联动，导致超限仍继续加工
+    l4: 【管理层】PFMEA/Control Plan未将钻咀寿命与MES防错纳入CCP管控、变更验证及ECN横展
+  d5_hints:
+    l1: 更换异常钻咀并校验{process}主轴同心度/夹头压力，首件100%AOI/X-RAY全孔确认合格后再量产
+    l2: 建立钻咀寿命/主轴/夹头开班点检表，MES刀具计数按批次重置并核对逻辑，超差立即停机换刀并记录
+    l3: IT/设备/MES联合配置刀具寿命阈值与超限锁机/报警逻辑，完成参数文件化、权限管控与上线验证
+    l4: 更新Control Plan/PFMEA，将钻咀寿命纳入CCP并规定MES防错功能验证要求，完成ECN横展至同工序
+  d6_hints:
+    l1: 连续3批次或累计≥500片无漏钻/掉刀，AOI/X-RAY全孔检出率100%，首件/换型记录完整
+    l2: 点检表运行≥2周，MES计数与实物钻咀寿命偏差≤1孔，超差停机换刀处置率100%
+    l3: 模拟刀具寿命超限输入，MES触发锁机/报警且设备无法继续钻孔，IT/MES联调测试记录归档
+    l4: Control Plan/PFMEA/ECN已批准生效，CCP监控记录连续3批无异常，横展确认记录齐全
+  four_m1e:
+  - dim: 机
+    check: 钻咀磨损/寿命、主轴同心度、夹头压力
+    relevance: 高
+    basis: 钻孔掉刀/漏钻
+  - dim: 法
+    check: 刀具寿命计数/MES换刀标准、钻速进刀参数
+    relevance: 高
+    basis: 钻孔工艺
+  - dim: 法
+    check: 换刀/开班点检SOP与异常上报记录
+    relevance: 中
+    basis: 4M1E标准项
+  - dim: 法
+    check: Control Plan/CCP防错联动与ECN验证
+    relevance: 高
+    basis: 体系防错
+  why_seed:
+  - why: 为什么在{process}工序出现漏钻/掉刀？
+    answer: 钻机掉刀、断刀或钻咀异常导致孔位漏加工
+    evidence: '[规则:漏钻+{process}]'
+  - why: 为什么掉刀/钻咀异常未被当班识别？
+    answer: 待现场确认：钻咀寿命记录、主轴/夹头点检、换刀标准执行情况
+    evidence: '[待现场确认:钻咀寿命与主轴点检]'
+  kb_refs:
+  - 不良#33
+  - 不良#41
+  - 不良#58
+- id: resin_plug_defect
+  keywords:
+  - 树脂塞孔空洞
+  - 漏树脂塞孔
+  - 整板漏树脂塞孔
+  - 树脂塞孔漏
+  - 塞孔空洞
+  - 塞孔不良
+  - 树脂塞不满
+  - 喷锡 VIA 卡锡珠
+  - 喷锡
+  - VIA
+  - 卡锡珠
+  - 阻焊塞孔不满
+  processes:
+  - 树脂塞孔
+  - 电镀
+  - 层压
+  - 压合
+  - 表面处理
+  - 阻焊
+  defect_types:
+  - 外观
+  - 电性
+  domain_keywords:
+  - 树脂
+  - 塞孔
+  - 空洞
+  - 漏塞
+  - 真空
+  - 油墨
+  - 树脂塞孔空洞
+  - 漏树脂塞孔
+  - 喷锡 VIA 卡锡珠
+  - 喷锡
+  - VIA
+  - 卡锡珠
+  forbidden_terms:
+  - 钉床
+  - 曝光曝反
+  - 菲林擦花
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}树脂塞孔填充不足/空洞或漏塞导致孔内树脂缺失（MES数量为空时仍须按在制/库存范围100%排查）'
+    l2: 塞孔设备真空/压力/油墨粘度偏离窗口，或网版/刮刀状态异常导致局部未塞满
+    l3: 【执行层】树脂塞孔SOP缺乏真空度/压力/油墨粘度与首件切片/透光检查量化标准
+    l4: 【管理层】PFMEA/Control Plan未将树脂塞孔参数与首件确认纳入CCP
+  d5_hints:
+    l1: 隔离异常批次，100%相关孔位检查/补塞（数量登记缺失时按在制/WIP范围全量排查）；恢复真空/压力/油墨参数至规范，首件确认后再量产
+    l2: 建立树脂塞孔开班点检表（真空/压力/油墨粘度/网版状态）
+    l3: 修订树脂塞孔SOP/WI，明确首件切片/透光确认标准，完成培训考核
+    l4: Control Plan/PFMEA树脂塞孔CCP更新并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无树脂塞孔空洞/漏塞，首件确认记录完整
+    l2: 点检表运行≥2周，参数超差处置率100%
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 真空度/压力/塞孔设备状态
+    relevance: 高
+    basis: 树脂塞孔空洞客诉
+  - dim: 法
+    check: 树脂油墨粘度/批次/搅拌脱泡
+    relevance: 高
+    basis: 塞孔工艺
+  - dim: 机
+    check: 网版/刮刀/塞孔对准
+    relevance: 高
+    basis: 局部漏塞
+  - dim: 法
+    check: 首件切片/透光/显微镜确认
+    relevance: 高
+    basis: 检验标准
+  why_seed:
+  - why: 为什么在{process}工序出现树脂塞孔空洞/漏塞？（L1·【机】）
+    answer: 待结合不良率分析真空/压力/油墨参数导致填充不足的机理
+    evidence: '[规则:树脂塞孔+{process}]'
+  - why: 为什么塞孔工艺参数/设备状态偏离窗口？（L2·【法】）
+    answer: 待现场确认：真空/压力记录、油墨粘度、网版状态与首件确认
+    evidence: '[待现场确认:树脂塞孔参数与首件]'
+  kb_refs:
+  - 不良#40
+  - 不良#42
+  - 不良#63
+  - 不良#89
+- id: via_plating_defect
+  keywords:
+  - 过孔不良
+  - 导通NG
+  - 孔铜不良
+  - 万孔测试
+  - 过孔导通
+  - 孔无铜
+  - 孔无铜（电测破孔）
+  - 图电镀铜孔无铜
+  - 铜厚异常
+  - VCP 电镀铜粒塞孔
+  - VCP
+  - 电镀铜粒塞孔
+  processes:
+  - 电镀
+  - 钻孔
+  - 层压
+  - 压合
+  - 沉铜
+  - 测试
+  defect_types:
+  - 电性
+  four_m1e:
+  - dim: 法
+    check: 镀铜工序参数与周期性万孔测试
+    relevance: 高
+    basis: LessonLearn-过孔不良
+  - dim: 机
+    check: 钻孔孔径/孔壁质量、钻咀磨损
+    relevance: 高
+    basis: 钻孔工序管控
+  - dim: 料
+    check: 电镀药水咬蚀/添加量
+    relevance: 中
+    basis: 药水咬蚀
+  - dim: 法
+    check: 四线测试参数合理性（勿放松误判）
+    relevance: 高
+    basis: 开发标准要求
+  - dim: 法
+    check: 层压压实程度
+    relevance: 中
+    basis: 层压未压实
+  why_seed:
+  - why: 为什么在{process}工序出现过孔不良导致导通NG？
+    answer: 孔铜不足、孔壁损伤或层压缺陷导致过孔电阻/导通异常
+    evidence: '[规则:过孔不良+{process}]'
+  - why: 为什么镀铜/钻孔/层压控制失效？
+    answer: 待现场确认：万孔测试报告、镀铜参数、钻孔记录、四线测试参数
+    evidence: '[待现场确认:万孔与电镀记录]'
+  domain_keywords:
+  - 孔无铜
+  - 孔无铜（电测破孔）
+  - 图电镀铜孔无铜
+  - 铜厚异常
+  - VCP 电镀铜粒塞孔
+  - VCP
+  - 电镀铜粒塞孔
+  - 夹具擦花
+  kb_refs:
+  - 不良#72
+  - 不良#87
+  - 不良#103
+  d5_hints:
+    l1: 不良板报废；OK 板过 IR 炉两次后四线测试筛选
+    l2: 曝光对位首件；盲孔下垫检查；不良板报废+OK 板 IR 续测
+    l3: 改用流动性好 P 片/高树脂含量 PP；不良板报废+OK 板 IR 续测
+    l4: 优化镭射孔型；沉铜首件切片；不良板报废+OK 板 IR 续测
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+- id: release_liner_residue
+  keywords:
+  - 离型膜残留
+  - 离型纸残留
+  - 补强分离
+  - 离型纸
+  processes:
+  - 贴合
+  - SMT
+  - 烘烤
+  - FPC
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 人
+    check: 离型纸撕取动作规范与全检确认
+    relevance: 高
+    basis: LessonLearn-离型膜残留
+  - dim: 法
+    check: FR4镂空支撑面积设计是否足够
+    relevance: 高
+    basis: 支撑力不足易残留
+  - dim: 法
+    check: 透明离型纸目视检出方案（垫片色差/假压后全检）
+    relevance: 中
+    basis: 无法目视检出
+  why_seed:
+  - why: 为什么{process}后FPC离型膜/离型纸残留导致补强分离？
+    answer: 撕离型纸动作不规范或FR4镂空支撑不足，透明离型纸未能有效检出
+    evidence: '[规则:离型膜残留+{process}]'
+  - why: 为什么装配或设计控制不足？
+    answer: 待现场确认：离型纸撕取SOP、FR4镂空设计、假压后全检记录
+    evidence: '[待现场确认:离型纸作业与全检]'
+- id: salt_spray_fail
+  keywords:
+  - 盐雾不过
+  - 盐雾测试
+  - 盐雾不合格
+  processes:
+  - 电镀
+  - 镍金
+  - 表面处理
+  defect_types:
+  - 外观
+  - 电性
+  four_m1e:
+  - dim: 法
+    check: 镍厚/金厚工艺参数与检验
+    relevance: 高
+    basis: LessonLearn-金手指盐雾
+  - dim: 法
+    check: 焊盘到边安全距离/四周包裹设计评核
+    relevance: 高
+    basis: 设计不合理
+  - dim: 料
+    check: 电镀药水批次与添加记录
+    relevance: 中
+    basis: 镍厚不合格
+  why_seed:
+  - why: 为什么{process}后金手指/厚金制品盐雾测试不合格？
+    answer: 镍厚不足或焊盘到边距离过近未包裹，导致盐雾侵蚀
+    evidence: '[规则:盐雾不过+{process}]'
+  - why: 为什么电镀或设计未满足盐雾要求？
+    answer: 待现场确认：镍厚金厚测量、焊盘到边距离、盐雾测试条件与评核记录
+    evidence: '[待现场确认:电镀厚度与设计评核]'
+- id: edge_exposed_copper
+  keywords:
+  - 侧边露铜
+  - 板边露铜
+  - 外形露铜
+  - 板边铜皮
+  - V割定位压伤露铜
+  - V-CUT 余厚超差
+  - V-CUT
+  - 余厚超差
+  - 偏位伤铜
+  processes:
+  - 成型
+  - CNC
+  - 锣板
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 法
+    check: 铜皮与外形安全距离/EQ确认
+    relevance: 高
+    basis: LessonLearn-pcb侧边露铜
+  - dim: 料
+    check: 产品涨缩与CNC锣带资料匹配
+    relevance: 高
+    basis: 涨缩管控
+  - dim: 机
+    check: 锣机刀径/设备状态、板翘影响
+    relevance: 中
+    basis: 锣机异常
+  - dim: 法
+    check: 工艺边到铜皮距离是否严于PCS内
+    relevance: 中
+    basis: 知识沉淀
+  why_seed:
+  - why: 为什么在{process}工序出现PCB侧边/板边露铜？
+    answer: 外形锣切时铜皮与外形安全距离不足，或涨缩导致锣带与实物不匹配
+    evidence: '[规则:侧边露铜+{process}]'
+  - why: 为什么设计或涨缩控制失效？
+    answer: 待现场确认：EQ安全距离、涨缩数据、锣带版本及首件板边检查
+    evidence: '[待现场确认:外形EQ与涨缩记录]'
+  domain_keywords:
+  - V割定位压伤露铜
+  - V-CUT 余厚超差
+  - V-CUT
+  - 余厚超差
+  - 偏位伤铜
+  kb_refs:
+  - 不良#61
+  - 不良#93
+  d5_hints:
+    l1: 校准 V 割定位；首件确认压痕/露铜区域
+    l2: 修订 V 割自检 SOP；定位区 100% 检验
+    l3: 连续 3 批次跟进，不良率降至 0 后结案
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+- id: osp_reflow_fail
+  keywords:
+  - OSP拒焊
+  - OSP不耐
+  - 二次SMT
+  - osp膜破坏
+  - OSP氧化
+  - OSP 膜厚异常
+  - OSP
+  - 膜厚异常
+  - 彩虹印虚焊
+  processes:
+  - OSP
+  - 表面处理
+  - SMT
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 料
+    check: OSP药水品牌/耐高温次数/储存时限
+    relevance: 高
+    basis: LessonLearn-OSP拒焊
+  - dim: 法
+    check: 两面贴件/二次回流对OSP膜完整性影响
+    relevance: 高
+    basis: 膜被破坏
+  - dim: 环
+    check: 软板上线前烘烤除湿规范
+    relevance: 中
+    basis: 烘烤后打件
+  why_seed:
+  - why: 为什么{process}后OSP表面处理导致SMT拒焊？
+    answer: OSP药水选型不当或二次回流/储存超期导致保护膜破坏
+    evidence: '[规则:OSP拒焊+{process}]'
+  - why: 为什么OSP膜未能承受制程要求？
+    answer: 待现场确认：OSP品牌型号、储存时间、回流次数及上线烘烤记录
+    evidence: '[待现场确认:OSP药水与储存记录]'
+  domain_keywords:
+  - OSP 膜厚异常
+  - OSP
+  - 膜厚异常
+  - 彩虹印虚焊
+  kb_refs:
+  - 不良#101
+  d5_hints:
+    l1: 按控制计划添加；每 2h 巡线查液位
+    l2: 开线/新型号试板 2–4SET；每 6h 测膜厚
+    l3: 微蚀后水洗彻底；禁止交叉污染
+    l4: 确认微蚀速率后放首件；FQA 全检膜面
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+- id: mask_exposed_copper
+  keywords:
+  - 板面露铜
+  - 假性漏铜
+  - 阻焊漏铜
+  - 阻焊假性
+  - PAD露铜
+  - 定位露铜
+  - 掉油露铜
+  - VIA孔露铜
+  - 过孔发红
+  - 过孔掉油
+  - 掉油
+  - 露铜
+  processes:
+  - 阻焊
+  - 绿油
+  - 曝光
+  - FQC
+  - 外层线路
+  - 字符
+  - 表面处理
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 露铜
+  - 掉油
+  - 曝光
+  - 异物
+  - VIA
+  - 结合力
+  - 水气
+  - PAD 露铜
+  - PAD
+  - 过孔掉油
+  - 沉锡焊盘发白掉油
+  - 沉金渗金
+  forbidden_terms:
+  - 钉床
+  - 钻孔毛刺
+  - 字符模糊
+  l_m1e:
+  - 机
+  - 环
+  - 法
+  - 法
+  layer_semantics:
+    l1: 阻焊油墨未覆盖或脱落导致铜面暴露（含VIA孔位过孔掉油、定位点状露铜）
+    l2: 曝光台面异物遮挡未光聚合/磨板后>VIA吸水/丝印台面油渣静电反粘，或防焊前处理停放超时
+    l3: 【执行层】曝光清洁频率、磨板后48H二次磨板标识、丝印/FQC台面检查及补油标准未量化
+    l4: 【管理层】PFMEA/Control Plan未将曝光台面清洁/VIA孔水气/检验台5S纳入CCP及ECN横展
+  d5_hints:
+    l1: 提高曝光台面清洁频率（如60→50PNL/次），磨板超48H二次磨板；隔离在制WIP与异常批100%过孔/VIA/定位点掉油位检查；已登记出货按客户范围加严复检
+    l2: 丝印机台每班清洁；检验台禁止混放修理油墨；AVI切屏0.5s→1s；FQC补油后100%二次AVI
+    l3: 修订阻焊曝光/丝印SOP；FQC补油技能培训；返工板100%二次AVI
+    l4: Control Plan/PFMEA露铜相关CCP及ECN横展
+  d6_hints:
+    l1: 连续3批次无露铜/掉油，台面清洁记录完整
+    l2: 磨板时间标识与48H管控记录≥2周
+    l3: SOP/WI受控，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效
+  via_focus_keywords:
+  - 过孔
+  - VIA
+  - Via
+  - via
+  - 掉油
+  layer_semantics_via:
+    l1: 阻焊油墨在VIA/过孔位未覆盖或结合力不足导致掉油露铜
+    l2: 磨板后VIA孔残留水气/有机物未烘干即进入阻焊曝光，或超48H未二次磨板，VIA位油墨附着力不足
+    l3: 【执行层】磨板后48H二次磨板标识、VIA孔烘干/抽检及前处理药水浓度/烘干窗口未量化
+    l4: 【管理层】PFMEA/Control Plan未将VIA孔水气/48H磨板管控纳入CCP及ECN横展
+  d5_hints_via:
+    l1: 磨板超48H批次100%二次磨板；VIA孔烘干/抽检合格后再曝光；异常批100%过孔位显微或切片确认
+    l2: 前处理药水浓度/烘干温度/时间恢复至工艺窗口；曝光台面清洁频率固化（如每50PNL/次）
+    l3: 修订阻焊前处理/VIA管控SOP，明确48H标识、VIA抽检与药水窗口，完成培训考核
+    l4: Control Plan/PFMEA VIA孔水气/48H磨板CCP更新并ECN横展
+  d6_hints_via:
+    l1: 连续3批次过孔/VIA位无掉油，不良率较改善前下降≥50%，VIA烘干/二次磨板记录完整
+    l2: 48H磨板管控与药水窗口稽核≥2周，VIA切片/显微确认记录完整
+    l3: SOP/WI受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效
+  why_seed_via:
+  - why: 为什么在{process}工序出现过孔/VIA掉油？（L1·【机】）
+    answer: VIA/过孔位阻焊油墨未覆盖或结合力不足导致掉油露铜
+    evidence: '[规则:过孔掉油+{process}]'
+  - why: 为什么VIA孔水气/磨板时序管控失效？（L2·【环】）
+    answer: 磨板后VIA孔残留水气/有机物未烘干即曝光，或超48H未二次磨板
+    evidence: '[待现场确认:磨板时间/VIA烘干/药水窗口]'
+  - why: 为什么48H磨板/VIA管控SOP在该批次未生效？（L3·【法】）
+    answer: 【执行层】磨板后48H标识、VIA孔烘干/抽检及前处理药水窗口未量化到SOP
+    evidence: '[待现场确认:执行层点检记录]'
+  - why: 为什么PFMEA/Control Plan未将VIA风险纳入CCP？（L4·【法】）
+    answer: 【管理层】PFMEA/Control Plan未将VIA孔水气/48H磨板管控纳入CCP
+    evidence: '[规则:mask_exposed_copper]'
+  four_m1e:
+  - dim: 机
+    check: 曝光台面清洁频率/异物遮挡
+    relevance: 高
+    basis: S734EZ079BB露铜-曝光台面异物
+  - dim: 环
+    check: 磨板后停放时间/VIA孔水气/48H二次磨板
+    relevance: 高
+    basis: SPA579-1 VIA吸水掉油
+  - dim: 机
+    check: 丝印台面清洁/油渣静电反粘
+    relevance: 高
+    basis: M47-409A/M59-677A
+  - dim: 法
+    check: FQC补油/AVI复检/检验台5S
+    relevance: 高
+    basis: 多份8D流出原因
+  why_seed:
+  - why: 为什么在{process}工序出现露铜/过孔掉油？（L1·【机】）
+    answer: 阻焊油墨未覆盖或脱落导致铜面暴露（含VIA孔位过孔掉油、定位点状露铜）
+    evidence: '[规则:露铜+{process}]'
+  - why: 为什么曝光/前处理/台面控制失效？（L2·【环】）
+    answer: 曝光台面异物遮挡未光聚合/磨板后VIA吸水/丝印台面油渣静电反粘，或防焊前处理停放超时
+    evidence: '[待现场确认:曝光/磨板/台面/AVI]'
+  - why: 为什么曝光清洁/磨板/VIA水气管控在该批次出现偏差？（L3·【法】）
+    answer: 【执行层】曝光清洁频率、磨板后48H二次磨板标识、丝印/FQC台面检查及补油标准未量化
+    evidence: '[待现场确认:执行层点检记录]'
+  - why: 为什么PFMEA/Control Plan未能将风险纳入CCP？（L4·【法】）
+    answer: 【管理层】PFMEA/Control Plan未将曝光台面清洁/VIA孔水气/检验台5S纳入CCP及ECN横展
+    evidence: '[规则:mask_exposed_copper]'
+  kb_refs:
+  - 不良#4
+  - 不良#4a
+  - 不良#5
+  - 不良#17
+  - 不良#36
+  - 不良#54
+  - 不良#98
+- id: gold_finger_appearance
+  keywords:
+  - 金手指
+  - 金手指残胶
+  - 金手指脏污
+  - 金手指凹坑
+  - 金手指擦花
+  - 测试针印
+  processes:
+  - 电镀
+  - 贴胶
+  - SMT
+  - 镍金
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 人
+    check: 搬运/周转防擦花规范
+    relevance: 高
+    basis: LessonLearn-金手指外观
+  - dim: 料
+    check: 高温胶带选型（回流后残胶）
+    relevance: 高
+    basis: SMT撕胶残胶
+  - dim: 机
+    check: 性能测试针压/针印控制
+    relevance: 中
+    basis: 测试针印
+  - dim: 法
+    check: 项目前期外观看板（0缺陷要求）
+    relevance: 中
+    basis: 知识沉淀
+  why_seed:
+  - why: 为什么在{process}工序出现金手指外观不良（脏污/残胶/针印）？
+    answer: 搬运擦花、高温胶带残胶或测试针印超出外观标准
+    evidence: '[规则:金手指外观+{process}]'
+  - why: 为什么防护或胶带/测试控制不足？
+    answer: 待现场确认：高温胶带型号、跟线外观记录、测试针压设定
+    evidence: '[待现场确认:金手指外观与贴胶记录]'
+- id: white_ink_missing
+  keywords:
+  - 白油缺失
+  - 文字缺失
+  - 字符缺失
+  - 白油漏印
+  - 字符漏印
+  - 漏印
+  processes:
+  - 字符
+  - 丝印
+  - 喷印
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 白油
+  - 字符
+  - 漏印
+  - 喷印
+  - 网版
+  - 字符漏印
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 树脂塞孔
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}字符/白油局部漏印导致标识缺失'
+    l2: 喷咀堵塞、气压不稳定/含水汽或网版脏污导致局部未印着
+    l3: 【执行层】字符印刷SOP缺乏喷咀/气压/干燥机点检与网版清洁频次量化要求
+    l4: 【管理层】PFMEA/Control Plan未将字符印刷设备状态与AVI复检纳入CCP
+  d5_hints:
+    l1: 清洁/更换喷咀与网版，确认气压/干燥机正常，首件100%字符完整性目检+AVI确认后再量产
+    l2: 建立字符印刷开班点检表（喷咀/气压/网版/干燥机），AVI与目检项目对照一致
+    l3: 修订字符SOP/WI，明确漏印判定标准、AVI与目检项目一致性，完成培训考核
+    l4: Control Plan/PFMEA字符印刷CCP更新并完成ECN
+  d6_hints:
+    l1: 连续3批次无字符漏印，首件确认记录完整
+    l2: 点检表运行≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 喷咀堵塞/气压稳定性/空气干燥
+    relevance: 高
+    basis: LessonLearn-PCB白油缺失
+  - dim: 机
+    check: 网版印刷脏污与清洁频率
+    relevance: 高
+    basis: 网版脏污
+  - dim: 法
+    check: AVI与人工复检项目一致性
+    relevance: 高
+    basis: AVI判NG未纳入复检
+  why_seed:
+  - why: 为什么在{process}工序出现白油/字符缺失？（L1·【机】）
+    answer: 喷咀堵塞、气压含水汽或网版脏污导致局部漏印
+    evidence: '[规则:白油缺失+{process}]'
+  - why: 为什么印刷/喷印设备状态异常？（L2·【机】）
+    answer: 待现场确认：喷咀清洁记录、气压干燥机、AVI与目检项目对照
+    evidence: '[待现场确认:字符印刷与AVI记录]'
+  kb_refs:
+  - 不良#47
+- id: fpc_pilot_hole_block
+  keywords:
+  - 定位孔堵
+  - 堵孔
+  - 半孔
+  - 定位孔偏小
+  - 孔未冲透
+  processes:
+  - 冲切
+  - 外形
+  - FPC
+  - 模具
+  defect_types:
+  - 尺寸
+  - 外观
+  four_m1e:
+  - dim: 机
+    check: 模具下压深度量化（白纸试冲/冲针深入下模）
+    relevance: 高
+    basis: LessonLearn-FPC定位孔堵
+  - dim: 法
+    check: AVI覆盖定位孔/颜色对比（白纸/异色垫片）
+    relevance: 高
+    basis: 黑色覆盖膜目视难检
+  - dim: 法
+    check: 测试架定位针尺寸拦截半孔
+    relevance: 中
+    basis: 成品测试拦截
+  - dim: 机
+    check: 1冲1set冲切深度与覆盖膜落料
+    relevance: 高
+    basis: 冲切临界点
+  why_seed:
+  - why: 为什么在{process}工序FPC定位孔堵孔或半孔？
+    answer: 模具下压深度不足导致未完全冲透，或黑色覆盖膜与台面/AVI背景同色漏检
+    evidence: '[规则:定位孔堵孔+{process}]'
+  - why: 为什么模具或检验未能拦截？
+    answer: 待现场确认：模具试冲记录、AVI参数、测试架定位针全尺寸测量
+    evidence: '[待现场确认:模具与AVI检验记录]'
+- id: copper_debris_contamination
+  keywords:
+  - 铜丝
+  - 异物短路
+  - 铜屑
+  - 异物凸起
+  - 反粘板面
+  - 板面异物
+  - 油墨渣
+  - 异物
+  - 客诉异物短路
+  processes:
+  - 阻焊
+  - 丝印
+  - 线路
+  - 成品
+  - FQC
+  - 字符
+  - 测试
+  defect_types:
+  - 电性
+  - 外观
+  domain_keywords:
+  - 异物
+  - 油墨渣
+  - 刮刀
+  - 网版
+  - AVI
+  - 板面异物
+  - 客诉异物短路
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  l_m1e:
+  - 环
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 板面/PAD边缘附着异物（油墨渣、铜屑等）影响外观或焊接
+    l2: 网版框/刮刀柄油墨渣长期未清洁掉落；AVI切屏0.5s过快；返修板未二次AVI
+    l3: 每班7:40停机清洁刮刀/网框、AVI停留≥1s及返修二次AVI未写入SOP
+    l4: PFMEA未将机台清洁频率与AVI参数纳入CCP
+  d5_hints:
+    l1: 更换刮刀柄；每班固定时间清洁网版框/刮刀；返修板100%二次AVI
+    l2: AVI切屏0.5s→1s并密码锁定；VRS→修理→二次AVI→VRS流程固化
+    l3: 修订ZL-PD-FQC-11成品外观检查机作业指导书
+    l4: Control Plan/PFMEA清洁/AVI CCP及ECN
+  d6_hints:
+    l1: 连续3批次无异物流出，二次AVI记录完整
+    l2: 清洁点检表≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 环
+    check: 网版框/刮刀柄油墨渣清洁(每班7:40)
+    relevance: 高
+    basis: M59-677A-MP异物8D
+  - dim: 法
+    check: AVI切屏时间/二次AVI/VRS流程
+    relevance: 高
+    basis: M59-677A流出
+  - dim: 环
+    check: 阻焊无尘区粘尘纸/台面吸尘
+    relevance: 高
+    basis: LessonLearn
+  - dim: 法
+    check: 检验台5S/不良板专区
+    relevance: 中
+    basis: PL0155380B板面异物
+  why_seed:
+  - why: 为什么板面出现异物？（L1·【环】）
+    answer: 待分析油墨渣/铜屑掉落或反粘机理
+    evidence: '[规则:板面异物+{process}]'
+  - why: 为什么清洁/AVI未拦截？（L2·【法】）
+    answer: 待现场确认：刮刀清洁记录、AVI参数、二次AVI记录
+    evidence: '[待现场确认:清洁/AVI记录]'
+  kb_refs:
+  - 不良#23
+  - 不良#29
+- id: inner_layer_open_short
+  keywords:
+  - 内层开路
+  - 干膜屑
+  - 曝光框异物
+  - 干膜尺寸不符
+  - 玻璃框清洁
+  - 短路
+  - 内层短路
+  - 内层短路（内短）
+  - 内层曝光不良
+  - 缺口
+  - 内层拼接不良
+  - 隔离圈凸起
+  processes:
+  - 曝光
+  - 线路
+  - 内层
+  - 干膜
+  - 外层线路
+  defect_types:
+  - 电性
+  four_m1e:
+  - dim: 人
+    check: 曝光前取放板是否剐伤内层油墨
+    relevance: 高
+    basis: LessonLearn-内层开路
+  - dim: 环
+    check: 曝光框/玻璃框周边干膜碎屑清洁
+    relevance: 高
+    basis: 干膜屑飘落
+  - dim: 法
+    check: 工单干膜尺寸与样品一致、无尘室稽核
+    relevance: 高
+    basis: 干膜尺寸不符
+  - dim: 机
+    check: 全自动曝光机替代人工取放（MI指定）
+    relevance: 中
+    basis: 纠正措施
+  why_seed:
+  - why: 为什么在{process}工序出现内层开路或短路？
+    answer: 曝光前板面油墨被剐伤，或曝光框干膜碎屑飘落粘附导致蚀刻异常
+    evidence: '[规则:内层开短路+{process}]'
+  - why: 为什么曝光区清洁或作业控制失效？
+    answer: 待现场确认：曝光框清洁记录、干膜规格、取放板方式及QE稽核
+    evidence: '[待现场确认:曝光清洁与干膜记录]'
+  domain_keywords:
+  - 内层开路
+  - 短路
+  - 内层短路
+  - 内层短路（内短）
+  - 内层曝光不良
+  - 缺口
+  - 内层拼接不良
+  - 隔离圈凸起
+  - 内层涂布不良
+  - 掉油针孔
+  - 内层残铜短路
+  - 微短
+  kb_refs:
+  - 不良#28
+  - 不良#64
+  - 不良#73
+  - 不良#74
+  - 不良#75
+  - 不良#76
+  - 不良#77
+  - 不良#78
+  - 不良#79
+  d5_hints:
+    l1: 指定全自动曝光机；内层不良 PNL 直接报废补投
+    l2: 曝光框区域无尘布擦拭；工单标注干膜尺寸
+    l3: 取消尾数手工复测，全部自动测试；PASS 票核对
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+- id: micro_open_crack
+  keywords:
+  - 微开路
+  - 微开
+  - 线路裂纹
+  - 阻值不稳定
+  - 时断时续
+  processes:
+  - 层压
+  - 外形
+  - 包装
+  - 返直
+  defect_types:
+  - 电性
+  four_m1e:
+  - dim: 机
+    check: 板翘返直机使用规范（BYD产品禁用评估）
+    relevance: 高
+    basis: LessonLearn-PCB线路微开路
+  - dim: 法
+    check: 文字/成品插架标准（板件平直不松动）
+    relevance: 高
+    basis: 插架不当致板翘
+  - dim: 法
+    check: 内层切片研磨裂纹定位
+    relevance: 中
+    basis: L3层裂纹
+  why_seed:
+  - why: 为什么在{process}后出现线路微开路/阻值时断时续？
+    answer: 板翘返直或插架不当使内层产生微裂纹，轻微形变即阻值异常
+    evidence: '[规则:微开路+{process}]'
+  - why: 为什么板翘处理或插架控制不当？
+    answer: 待现场确认：返直机使用记录、插架标准执行、切片裂纹位置
+    evidence: '[待现场确认:板翘处理与切片分析]'
+- id: fpc_rigid_flex_laser_short
+  keywords:
+  - 软硬结合
+  - 开盖线
+  - 激光控深
+  - FPC微短
+  - 软硬交接
+  - 软硬结合区
+  processes:
+  - 激光
+  - FPC
+  - 沉金
+  - 覆盖膜
+  defect_types:
+  - 电性
+  four_m1e:
+  - dim: 法
+    check: 开盖线激光分层能量（废料区 vs 软硬交接区）
+    relevance: 高
+    basis: LessonLearn-FPC线路微短
+  - dim: 法
+    check: 软硬结合区线段不得伸入废料区设计规则
+    relevance: 高
+    basis: 废料区功率误用
+  - dim: 机
+    check: 激光控深参数与黑色碳粉检出（沉金后显微镜）
+    relevance: 高
+    basis: 拐弯处切深
+  - dim: 法
+    check: 切片取样位置覆盖拐弯局部
+    relevance: 中
+    basis: 常规切片位置局限
+  why_seed:
+  - why: 为什么在{process}工序软硬结合区出现FPC微短？
+    answer: 开盖激光能量过深击穿覆盖膜露铜，沉金后相邻走线短路
+    evidence: '[规则:软硬结合微短+{process}]'
+  - why: 为什么激光分层或设计控制失效？
+    answer: 待现场确认：激光分层参数、开盖线设计自检、沉金后显微镜检查
+    evidence: '[待现场确认:激光控深与设计自检]'
+- id: connector_solder_bridge
+  keywords:
+  - 连接器连锡
+  - 连接器位置连锡
+  - 覆盖膜台阶
+  - 开窗未开出
+  - 焊盘台阶
+  - 连接器
+  processes:
+  - FPC
+  - 阻焊
+  - SMT
+  - 覆盖膜
+  defect_types:
+  - 外观
+  four_m1e:
+  - dim: 法
+    check: 连接器焊盘覆盖膜开大通窗/平整性评估
+    relevance: 高
+    basis: LessonLearn-FPC连接器连锡
+  - dim: 法
+    check: M1曝光层阻焊桥/工程资料自检表台阶点检
+    relevance: 高
+    basis: 阻焊桥间距
+  - dim: 机
+    check: LDI/曝光机制程能力（0.1mm级）
+    relevance: 中
+    basis: 制程能力
+  - dim: 法
+    check: 产品设计阶段开窗对SMT平整性点检
+    relevance: 中
+    basis: 未点检台阶影响
+  why_seed:
+  - why: 为什么{process}工序连接器位置出现连锡？
+    answer: 覆盖膜开窗不足形成台阶，刷锡量异常导致连锡
+    evidence: '[规则:连接器连锡+{process}]'
+  - why: 为什么覆盖膜开窗或阻焊设计不当？
+    answer: 待现场确认：连接器位置开窗设计、覆盖膜台阶测量、工程自检表
+    evidence: '[待现场确认:连接器开窗与台阶测量]'
+- id: panel_shrinkage_mark
+  keywords:
+  - 涨缩超差
+  - MARK点
+  - 涨缩偏小
+  - 涨缩偏大
+  - 拼板变形
+  - 尺寸不合格
+  - 孔到孔超差
+  - 光学点超差
+  - 涨缩尺寸不合格
+  processes:
+  - 层压
+  - 工程
+  - 压合
+  - 成型
+  - 线路
+  - 外层线路
+  defect_types:
+  - 尺寸
+  domain_keywords:
+  - 涨缩
+  - MARK
+  - 预放系数
+  - 压合
+  - 测量
+  - 涨缩尺寸不合格
+  forbidden_terms:
+  - 断刀
+  - 锣刀
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: PCB孔到孔/光学点尺寸超差，压合涨缩与线路预放系数不匹配
+    l2: 压合打靶后未100%测涨缩/无标识，成型仅测锣板尺寸未测涨缩，外层预放系数缺参照
+    l3: 压合后涨缩标识、成型全尺寸测量及IR炉流程在SOP中未量化界定
+    l4: Control Plan未将压合涨缩与线路预放联动验证纳入CCP
+  d5_hints:
+    l1: 压合后100%测涨缩并分堆标识；按MI全尺寸（含涨缩）复测异常批
+    l2: IPQC培训全尺寸测量；成型前100%过IR炉并记录
+    l3: 修订SOP（ZL-QD-IPQC-07）增加全尺寸/涨缩测量要求
+    l4: Control Plan/PFMEA涨缩/CCP更新并完成ECN
+  d6_hints:
+    l1: 连续3批涨缩/全尺寸数据在公差内
+    l2: 压合标识与测量记录≥2周完整
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 压合后涨缩测量与板边标识
+    relevance: 高
+    basis: 610C03377A0尺寸不合格
+  - dim: 法
+    check: 外层预放系数/X-Y方向系数合理性
+    relevance: 高
+    basis: 610C-预放无参照点
+  - dim: 法
+    check: 成型全尺寸 vs 仅锣板尺寸
+    relevance: 高
+    basis: 610C-成型未测涨缩
+  - dim: 法
+    check: 成型前IR炉与涨缩释放
+    relevance: 中
+    basis: 610C-未100%过炉
+  why_seed:
+  - why: 为什么{process}后尺寸/涨缩超差？（L1·【法】）
+    answer: 待结合测量数据 analysis 压合与线路涨缩不匹配机理
+    evidence: '[规则:涨缩超差+{process}]'
+  - why: 为什么压合/测量流程未能拦截？（L2·【法】）
+    answer: 待现场确认：压合涨缩记录、板边标识、全尺寸测量、预放系数
+    evidence: '[待现场确认:涨缩/全尺寸记录]'
+  kb_refs:
+  - 不良#22
+- id: label_mix_up
+  keywords:
+  - 混货
+  - 贴错标签
+  - 标签错误
+  - 型号混料
+  - 混板
+  - 相似料号
+  - 包错板
+  - 相似型号混货
+  processes:
+  - 包装
+  - 入库
+  - FQC
+  - 测试
+  defect_types: []
+  domain_keywords:
+  - 混板
+  - 相似
+  - 料号
+  - 标签
+  - 尾数
+  - 清尾
+  - 相似型号混货
+  forbidden_terms:
+  - 露铜
+  - 钻孔
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 相似料号并行在制/包装导致实物与帐目料号混淆
+    l2: FQC清尾不及时、尾数板未专仓管理、包装未逐包核对客户料号
+    l3: 相似料号差异点未公示、MES无相似料号防错、包装SOP缺逐片/逐包料号核对
+    l4: PFMEA未将相似料号混板风险纳入包装/FQC CCP
+  d5_hints:
+    l1: 立即隔离可疑批次，100%核对客户料号/文字差异点（如100LM vs 200LMH）
+    l2: FQC相似料号差异点培训并张贴；尾数板专仓+系统管控；清尾时限KPI
+    l3: MES增加相似料号防错；MI备注相似料号提醒；包装前分检机识别
+    l4: Control Plan/PFMEA混板防错CCP及ECN横展
+  d6_hints:
+    l1: 连续3批次包装/FQC料号核对记录100%正确
+    l2: 尾数仓与清尾记录≥2周完整
+    l3: MES防错与SOP受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 相似料号并行/FQC清尾/尾数板管理
+    relevance: 高
+    basis: PL0106642C混板8D
+  - dim: 法
+    check: 包装逐包核对/分检机/OQA监督
+    relevance: 高
+    basis: PL0106642C流出改善
+  - dim: 机
+    check: MES相似料号系统防错
+    relevance: 高
+    basis: PL0106642C-MES防呆
+  - dim: 人
+    check: 每包核对实物与标签/称重±0.5Kg
+    relevance: 中
+    basis: 410E02448A0少板
+  why_seed:
+  - why: 为什么出现混板/混货？（L1·【法】）
+    answer: 待结合帐目与实物差异 analysis 相似料号交集与清尾延迟机理
+    evidence: '[规则:混板+{process}]'
+  - why: 为什么包装/FQC未能识别？（L2·【法】）
+    answer: 待现场确认：FQC过数记录、尾数仓、包装核对表、MES防错
+    evidence: '[待现场确认:清尾/核对/MES记录]'
+  kb_refs:
+  - 不良#2
+  - 不良#30
+- id: ink_on_pad
+  keywords:
+  - 油墨上PAD
+  - PAD上有油墨
+  - 焊盘上有油墨
+  - 油墨上IC
+  - 绿油上IC
+  - 字符上PAD
+  - 黄油上PAD
+  - 定位油墨上PAD
+  - 菲林曝光导致油墨上 PAD
+  - 菲林曝光导致油墨上
+  - 字符油墨上 PAD
+  processes:
+  - 阻焊
+  - 字符
+  - 曝光
+  - 丝印
+  - FQC
+  - 外层线路
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 油墨
+  - IC
+  - 曝光
+  - 网版
+  - 异物
+  - 菲林曝光导致油墨上 PAD
+  - 菲林曝光导致油墨上
+  - 字符油墨上 PAD
+  - 字符油墨上
+  - 油墨上 PAD
+  - 油墨上
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 锡高
+  - 压伤
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 阻焊/字符油墨印刷到PAD或IC固定位，影响焊接
+    l2: 曝光台面异物阻碍网版光固化致网浆脱落；或QC修理油墨在检验台返粘板面
+    l3: 曝光前台面清洁、检验台油墨专区与AVI参数（透明黄油需加绿油4报点）未标准化
+    l4: PFMEA未将PAD区油墨零容忍纳入CCP及AVI程序变更验证
+  d5_hints:
+    l1: 增加曝光台面吸尘清洁；检验台禁止放置修理油墨，每班酒精擦拭
+    l2: AVI参数优化（黄油字符增加绿油4层报点）；返工板100%AVI
+    l3: 修订曝光/字符SOP；FQC检验区5S与不良板专区
+    l4: Control Plan/PFMEA PAD油墨CCP及ECN
+  d6_hints:
+    l1: 连续3批次无PAD/IC油墨，AVI报点率100%
+    l2: 台面清洁与5S稽核≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 曝光台面异物/网版光固化
+    relevance: 高
+    basis: PL0157268A/MIC-559Q/SV PDC
+  - dim: 法
+    check: FQC检验台油墨返粘/5S
+    relevance: 高
+    basis: MIC-559Q
+  - dim: 法
+    check: AVI参数/透明字符识别
+    relevance: 高
+    basis: PL0157268A
+  - dim: 法
+    check: 返工套印定位钉(3钉改4钉)
+    relevance: 中
+    basis: 1-4-7298A绿油上IC
+  why_seed:
+  - why: 为什么PAD/IC位置出现油墨？（L1·【机】）
+    answer: 待分析曝光异物或检验台返粘导致油墨上焊盘的机理
+    evidence: '[规则:油墨上PAD+{process}]'
+  - why: 为什么台面/AVI未能拦截？（L2·【机】）
+    answer: 待现场确认：曝光台面清洁、检验台5S、AVI参数与复判记录
+    evidence: '[待现场确认:台面/AVI记录]'
+  kb_refs:
+  - 不良#10
+  - 不良#11
+  - 不良#15
+- id: mask_oil_accumulation
+  keywords:
+  - 积油
+  - 孔口积油
+  - 补油过多
+  - 文字框缺
+  - 框缺
+  - 槽孔积油
+  - 积墨
+  - 油墨堆积
+  processes:
+  - 阻焊
+  - 绿油
+  - FQC
+  - 字符
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 积油
+  - 补油
+  - 移位
+  - 网版
+  - 槽孔
+  - 文字框缺
+  forbidden_terms:
+  - 钉床
+  - 钻孔漏钻
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 阻焊油墨在孔口/槽位异常堆积，或FQC补油量过大形成积油
+    l2: 丝印机未开「位移保持常开」、网版底部积油；FQC维修补油技能不足
+    l3: 丝印设备点检SOP、积油检验标准及FQC补油量化标准缺失
+    l4: PFMEA未将积油/CCP及FQC补油培训纳入体系验证
+  d5_hints:
+    l1: 确认丝印位移常开并贴警示标；清理网版积油；补油培训并限制单次用量
+    l2: 积油标准加入FQC检验规范；AVI重点检槽孔/积油位
+    l3: 修订防焊丝印SOP与FQC补油WI
+    l4: Control Plan/PFMEA积油CCP及ECN
+  d6_hints:
+    l1: 连续3批次无积油/框缺类不良
+    l2: 丝印点检与位移确认记录≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 丝印位移开关/网版底部积油
+    relevance: 高
+    basis: 4POG48K8128A/SV PDC积油
+  - dim: 法
+    check: FQC补油技能/补油量
+    relevance: 高
+    basis: S734EZ079BB积油补油
+  - dim: 法
+    check: 积油检验标准/IPQA判定
+    relevance: 高
+    basis: 多份8D-误判无影响
+  - dim: 法
+    check: 厚铜一次丝印/切片厚度
+    relevance: 中
+    basis: SV PDC-VIA孔积油
+  why_seed:
+  - why: 为什么会出现积油/文字框缺？（L1·【机】）
+    answer: 待分析丝印移位/网版积油或FQC补油过多机理
+    evidence: '[规则:积油+{process}]'
+  - why: 为什么设备/补油控制失效？（L2·【法】）
+    answer: 待现场确认：丝印位移点检、网版状态、FQC补油记录
+    evidence: '[待现场确认:丝印/补油记录]'
+  kb_refs:
+  - 不良#6
+  - 不良#6a
+  - 不良#12
+- id: routing_edge_burst
+  keywords:
+  - 锣型曝边
+  - 曝边
+  - 定位曝边
+  - 板边曝边
+  - FR4曝边
+  - 表皮曝边
+  processes:
+  - 成型
+  - CNC
+  - 锣板
+  defect_types:
+  - 外观
+  - 尺寸
+  domain_keywords:
+  - 曝边
+  - 锣型
+  - 下刀
+  - FR4
+  - 冲击
+  - 锣型曝边
+  forbidden_terms:
+  - 露铜
+  - 曝光
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 锣型下刀位置FR4表皮机械撕裂形成曝边发白
+    l2: 下刀速度过快(如0.8m/min)冲击过大，或主轴转速与进刀不匹配导致定位微滑
+    l3: 锣型下刀速度/螺旋下刀标准及IPQC首件清洗后检验要求未量化
+    l4: Control Plan/PFMEA未将锣型下刀参数纳入CCP
+  d5_hints:
+    l1: 降低下刀速度(如0.8→0.7m/min)或改螺旋/斜线下刀；首件清洗后检下刀位
+    l2: IPQC培训重点检下刀位置，区分粉尘与曝边
+    l3: 修订锣型SOP下刀参数窗口
+    l4: Control Plan/PFMEA锣型参数CCP及ECN
+  d6_hints:
+    l1: 连续3批次无曝边，切片深度稳定
+    l2: 下刀参数点检≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 锣型下刀速度/螺旋下刀/主轴转速
+    relevance: 高
+    basis: S734EZ079BB锣型曝边
+  - dim: 法
+    check: IPQC首件清洗后检验/粉尘vs曝边识别
+    relevance: 高
+    basis: S734流出原因
+  - dim: 机
+    check: 定位系统/板翘抑制
+    relevance: 中
+    basis: 曝边机理-定位微滑
+  why_seed:
+  - why: 为什么锣型边缘出现曝边？（L1·【机】）
+    answer: 待分析下刀冲击与切削参数导致FR4表皮撕裂机理
+    evidence: '[规则:锣型曝边+{process}]'
+  - why: 为什么下刀参数偏离窗口？（L2·【机】）
+    answer: 待现场确认：锣型程式、下刀速度、首件切片
+    evidence: '[待现场确认:锣型/下刀参数]'
+  kb_refs:
+  - 不良#18
+- id: hasl_tin_height
+  keywords:
+  - 锡高
+  - 焊盘锡高
+  - 顶钢网
+  - 热风整平锡渣
+  - 喷锡过高
+  - HASL锡高
+  - 喷锡锡塞孔
+  - 锡粗
+  - 线路上锡
+  processes:
+  - 喷锡
+  - HASL
+  - 表面处理
+  - FQC
+  defect_types:
+  - 外观
+  - 尺寸
+  domain_keywords:
+  - 锡高
+  - 风刀
+  - 喷锡
+  - 锡渣
+  - HASL
+  - 喷锡锡塞孔
+  - 锡粗
+  - 线路上锡
+  forbidden_terms:
+  - 露铜
+  - 油墨
+  l_m1e:
+  - 机
+  - 机
+  - 法
+  - 法
+  layer_semantics:
+    l1: 喷锡/HASL后单个焊盘锡厚异常偏高顶钢网
+    l2: 风刀上焊料飞溅残留，清洁频率不足(如35→30PNL/次)，副槽挡板缺失
+    l3: 风刀清洁提醒/停机报警及副槽防飞溅标准未文件化
+    l4: PFMEA未将风刀清洁与HASL参数纳入CCP
+  d5_hints:
+    l1: 风刀清洁频率30PNL/次并停机报警；锡炉增加副槽挡板
+    l2: 定岗定人FQC复检，禁止过快过屏
+    l3: 修订喷锡SOP风刀清洁与副槽要求
+    l4: Control Plan/PFMEA HASL CCP及ECN
+  d6_hints:
+    l1: 连续3批次无锡高，风刀清洁记录完整
+    l2: 清洁提醒功能验证100%
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 风刀清洁频率/焊料残留/副槽挡板
+    relevance: 高
+    basis: W186N04008B锡高8D
+  - dim: 法
+    check: FQC AVI复检速度/定岗定人
+    relevance: 高
+    basis: W186N04008B流出
+  - dim: 机
+    check: 风刀压力/角度(排除项)
+    relevance: 中
+    basis: W186N04008B排查
+  why_seed:
+  - why: 为什么焊盘锡高？（L1·【机】）
+    answer: 待分析风刀焊料飞溅粘附焊盘机理
+    evidence: '[规则:锡高+{process}]'
+  - why: 为什么风刀清洁不足？（L2·【机】）
+    answer: 待现场确认：风刀清洁记录、副槽安装、喷锡参数
+    evidence: '[待现场确认:风刀/喷锡记录]'
+  kb_refs:
+  - 不良#16
+  - 不良#100
+- id: missing_board_shipment
+  keywords:
+  - 少板
+  - 缺板
+  - missing board
+  - SET不足
+  - 包内少板
+  - 数量不足
+  processes:
+  - 包装
+  - FQC
+  - OQA
+  defect_types: []
+  domain_keywords:
+  - 少板
+  - 包装
+  - 尾数
+  - 称重
+  - 标签
+  forbidden_terms:
+  - 混板
+  - 露铜
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 包装内实物SET/PCS数量少于标签/ERP要求
+    l2: 装箱未逐包核对实物与标签；尾数板未称重/专仓，凑箱时取错型号或点数错误
+    l3: 包装SOP缺每包核对、尾数标识(型号/周期/数量)及装箱后称重±0.5Kg标准
+    l4: PFMEA未将包装数量防错纳入CCP
+  d5_hints:
+    l1: 隔离异常批；逐包核对实物与标签；尾数板专仓专人管理
+    l2: 装箱后每箱称重(同型号统一规格±0.5Kg)；OQA验箱增人
+    l3: 修订包装SOP：贴标与装箱双核对、内部厂编与时间戳
+    l4: Control Plan/PFMEA包装防错CCP及ECN
+  d6_hints:
+    l1: 连续3批次包装数量核对100%正确
+    l2: 尾数仓与称重记录≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 每包实物与标签核对
+    relevance: 高
+    basis: 410E02448A0少板8D
+  - dim: 法
+    check: 尾数板标识/专仓/称重
+    relevance: 高
+    basis: 410E02448A0
+  - dim: 法
+    check: OQA验箱/出货追溯
+    relevance: 中
+    basis: 410E02448A0漏失
+  why_seed:
+  - why: 为什么包装少板？（L1·【法】）
+    answer: 待结合ERP与实物数量 analysis 尾数凑箱/点数错误机理
+    evidence: '[规则:少板+{process}]'
+  - why: 为什么核对/称重未拦截？（L2·【法】）
+    answer: 待现场确认：包装核对表、尾数仓记录、称重数据
+    evidence: '[待现场确认:包装/称重记录]'
+  kb_refs:
+  - 不良#1
+- id: smt_tombstone
+  keywords:
+  - 立碑
+  - 墓碑效应
+  - 曼哈顿效应
+  - 元件立起
+  - 立碑不良
+  processes:
+  - 阻焊
+  - SMT
+  - 回流焊
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 立碑
+  - 侧蚀
+  - 阻焊桥
+  - 3M拉力
+  - 显影
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: SMT回流焊时元件一端翘起（立碑），本质为焊盘两端受力失衡
+    l2: 防焊显影侧蚀过大(如>30μm实测63μm)致PAD边缘油墨浮离/桥松脱，贴片时顶起元件
+    l3: 禁止私自返冲显影；首件切片测侧蚀量、FQA 3M拉力测试及UV固化防返冲未标准化
+    l4: PFMEA未将显影侧蚀/CCP及FQA附着力测试纳入变更验证
+  d5_hints:
+    l1: 显影烘干后增加UV能量机固化；首件切片测侧蚀≤30μm
+    l2: 显影速度锁定中值；禁止无记录返冲显影
+    l3: 修订ZL-PD-SM-10显影SOP；FQA增加3M胶25SET拉力测试(ZL-PD-FQA-08)
+    l4: Control Plan/PFMEA侧蚀/拉力CCP及ECN
+  d6_hints:
+    l1: 连续3批次侧蚀/3M拉力合格，无立碑
+    l2: 返冲显影零违规≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: 显影侧蚀量/切片(≤30μm)
+    relevance: 高
+    basis: PL0120291C立碑8D
+  - dim: 法
+    check: 3M拉力测试/FQA附着力
+    relevance: 高
+    basis: PL0120291C流出
+  - dim: 法
+    check: 禁止私自返冲显影/UV固化
+    relevance: 高
+    basis: PL0120291C发生
+  - dim: 法
+    check: 阻焊桥/PAD边缘油墨状态
+    relevance: 中
+    basis: PL0120291C-3M拉扯
+  why_seed:
+  - why: 为什么SMT出现立碑？（L1·【法】）
+    answer: 待分析PAD两端受力失衡与阻焊桥/侧蚀关联机理
+    evidence: '[规则:立碑+{process}]'
+  - why: 为什么显影/侧蚀控制失效？（L2·【法】）
+    answer: 待现场确认：侧蚀切片、显影参数、3M拉力、返冲记录
+    evidence: '[待现场确认:侧蚀/拉力/显影记录]'
+  kb_refs:
+  - 不良#3
+- id: routing_burn_open
+  keywords:
+  - 锣板烧板
+  - 烧板
+  - 锣槽开路
+  - 成型开路
+  - 锣断线
+  - 开路
+  processes:
+  - 成型
+  - CNC
+  - 测试
+  - FQC
+  defect_types:
+  - 电性
+  domain_keywords:
+  - 烧板
+  - 锣槽
+  - 开路
+  - 飞针
+  - 标识
+  forbidden_terms:
+  - 蚀刻
+  - 曝光
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 成型锣切烧板导致锣槽角部线路被锣断形成开路
+    l2: 样品/短刀径生产时刀径不足烧板；飞针不良板未画标识，成型后FQC无法检出
+    l3: 烧板报废流程、飞针异常板标识及先测后成型顺序在SOP中未强制
+    l4: PFMEA未将烧板处置与测试标识纳入CCP
+  d5_hints:
+    l1: 发现烧板立即送报废；飞针NG板面画标识后再找点/成型
+    l2: 大板飞针测试异常板划标识培训；成型主管传值机培训
+    l3: 修订成型/测试SOP烧板与标识要求
+    l4: Control Plan/PFMEA测试-成型顺序CCP
+  d6_hints:
+    l1: 连续3批次无锣槽开路，标识记录完整
+    l2: 烧板报废率监控
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 机
+    check: 刀径/轴号/烧板风险
+    relevance: 高
+    basis: 户外透明屏开路8D
+  - dim: 法
+    check: 飞针异常板标识/先测后成型
+    relevance: 高
+    basis: 户外透明屏流出
+  - dim: 法
+    check: 烧板报废处置
+    relevance: 高
+    basis: 户外透明屏发生
+  why_seed:
+  - why: 为什么成型后出现开路？（L1·【机】）
+    answer: 待分析锣槽烧板导致线路断开机理
+    evidence: '[规则:成型开路+{process}]'
+  - why: 为什么测试/FQC未拦截？（L2·【法】）
+    answer: 待现场确认：飞针记录、板面标识、成型参数
+    evidence: '[待现场确认:飞针/标识/成型记录]'
+  kb_refs:
+  - 不良#21
+- id: mask_handling_scratch
+  keywords:
+  - 擦花掉油
+  - 擦花露铜
+  - 掉油
+  - 单手接板
+  - 显影后擦花
+  - 定位擦花
+  processes:
+  - 阻焊
+  - 显影
+  - 成型
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 擦花
+  - 掉油
+  - 接板
+  - 显影
+  - 未固化
+  - 擦花掉油
+  - 定位擦花
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  l_m1e:
+  - 人
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 显影后油墨未完全固化时被机械擦碰导致掉油露铜
+    l2: 收板动作不规范(单手接板)致板角碰撞；新员工技能不足
+    l3: 显影后收板SOP缺双手接板强制要求及AVI复检标准
+    l4: PFMEA未将显影后搬运/AVI参数纳入CCP
+  d5_hints:
+    l1: 规范双手接板培训；AVI切屏0.5s→1s并密码锁定
+    l2: 新员工一对一培训上岗；IPQA监督收板动作
+    l3: 修订显影后收板SOP
+    l4: Control Plan/PFMEA搬运/AVI CCP
+  d6_hints:
+    l1: 连续3批次无擦花掉油
+    l2: 收板动作稽核≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 人
+    check: 显影后收板动作(双手接板)
+    relevance: 高
+    basis: 1-4-7298A擦花掉油
+  - dim: 法
+    check: AVI切屏时间/新员工培训
+    relevance: 高
+    basis: 1-4-7298A流出
+  - dim: 法
+    check: 显影后油墨固化状态
+    relevance: 中
+    basis: 1-4-7298A-未烘烤
+  why_seed:
+  - why: 为什么出现擦花掉油？（L1·【人】）
+    answer: 待分析显影后未固化油墨被碰撞机理
+    evidence: '[规则:擦花掉油+{process}]'
+  - why: 为什么收板/检验未拦截？（L2·【法】）
+    answer: 待现场确认：收板培训记录、AVI参数
+    evidence: '[待现场确认:收板/AVI记录]'
+  kb_refs:
+  - 不良#9
+  - 不良#56
+- id: lamination_pp_error
+  keywords:
+  - PP用错
+  - PP错
+  - 用错PP
+  - PP混料
+  - PP混
+  - PP规格错误
+  - PP型号错误
+  - PP层用错
+  - 叠层PP错误
+  - 板厚不合格
+  - 板厚不合格（PP混料）
+  - 基材局部发黄
+  processes:
+  - 压合
+  - 层压
+  - 开料
+  defect_types:
+  - 尺寸
+  - 外观
+  domain_keywords:
+  - PP
+  - 用错
+  - 叠层
+  - 压合
+  - 来料
+  - 规格
+  - PP用错
+  - 板厚不合格
+  - 板厚不合格（PP混料）
+  - 基材局部发黄
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 曝光
+  - 字符
+  l_m1e:
+  - 料
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 压合使用PP规格/型号与MI/EQ要求不符导致叠层结构或板性异常
+    l2: 领料/核料/上机缺乏条码扫码或MES工单互锁等物理防错，当班未按MI核对PP型号与厚度即投入压合
+    l3: 【执行层】压合领料SOP缺乏PP型号/厚度与MI/EQ双人核对及首件叠层确认量化要求
+    l4: 【管理层】PFMEA/Control Plan未将PP型号混淆风险列为高RPN CCP，物料防错验证频次不足
+  d5_hints:
+    l1: 立即隔离异常批次，按MI/EQ/客户图纸板厚窗口评估处置（超下限报废/窗口内特采需客户书面确认）；100%核对在制/库存PP型号与批次
+    l2: 压合工位上线MES/条码扫码与工单PP型号互锁（不匹配锁机停线）；暂不具备条件的线体，增加PP防错标识+开班MI双人核对表并QA稽核
+    l3: 修订压合领料/上机SOP/WI，明确扫码互锁或双人核对、首件叠层确认与培训考核100%
+    l4: Control Plan/PFMEA将PP物料防错CCP更新（含RPN/验证频次）并完成ECN全厂压合线横展
+  d6_hints:
+    l1: 连续3批次PP领料核对100%正确，首件叠层确认与板厚实测（≥3点/PCS）均在规范窗口内
+    l2: 完成模拟错误PP投料防错拦截测试（扫码互锁或人工核对均能100%拦截），MI核对表运行≥2周
+    l3: SOP/WI受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已生效，CCP监控连续3批无PP混料/用错
+  four_m1e:
+  - dim: 料
+    check: PP型号/厚度/批次与MI/EQ一致性
+    relevance: 高
+    basis: PP用错客诉
+  - dim: 法
+    check: MES/条码扫码与工单PP型号互锁
+    relevance: 高
+    basis: PP混料防错
+  - dim: 人
+    check: 双人核对/首件叠层确认
+    relevance: 高
+    basis: 人为防错
+  - dim: 法
+    check: PFMEA/CP中PP混淆CCP与验证频次
+    relevance: 高
+    basis: 体系防错
+  why_seed:
+  - why: 为什么压合工序出现PP用错/混料？（L1·【料】）
+    answer: 压合使用PP规格/型号与MI/EQ要求不符（如15184与15792混用），导致叠层结构或板厚/板性异常
+    evidence: '[规则:PP用错+{process}]'
+  - why: 为什么领料/核料/上机防错未能拦截？（L2·【法】）
+    answer: 领料/核料/上机缺乏条码扫码或MES工单互锁，仅依赖人工核对未能拦截PP型号混用
+    evidence: '[待现场确认:PP领料/MI核对/扫码记录]'
+  - why: 为什么压合领料SOP/双人核对在该批次未生效？（L3·【法】）
+    answer: 【执行层】压合领料SOP缺乏PP型号/厚度与MI/EQ双人核对及首件叠层确认量化要求
+    evidence: '[待现场确认:执行层点检记录]'
+  - why: 为什么PFMEA/Control Plan未将PP防错纳入CCP？（L4·【法】）
+    answer: 【管理层】PFMEA/Control Plan未将PP型号混淆风险列为高RPN CCP，物料防错验证频次不足
+    evidence: '[规则:lamination_pp_error]'
+  kb_refs:
+  - 不良#37
+  - 不良#39
+  - 不良#57
+- id: copper_foil_mismatch
+  keywords:
+  - 铜箔用错
+  - 铜箔错
+  - 用错铜箔
+  - 铜箔规格错误
+  - 铜箔厚度错误
+  - 铜箔型号错误
+  processes:
+  - 压合
+  - 层压
+  defect_types:
+  - 尺寸
+  - 电性
+  domain_keywords:
+  - 铜箔
+  - 用错
+  - 厚度
+  - 压合
+  - MI
+  - 来料
+  - 铜箔用错
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 曝光
+  - 字符
+  l_m1e:
+  - 料
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 压合使用铜箔厚度/型号与MI/EQ要求不符（如35μm误用18μm）导致电气/结构异常
+    l2: 领料/核料/上机防错缺失，当班未按MI核对铜箔规格即投入压合
+    l3: 【执行层】压合领料SOP缺乏铜箔厚度/型号与MI/EQ双人核对及首件确认量化要求
+    l4: 【管理层】PFMEA/Control Plan未将铜箔物料防错与MI变更验证纳入CCP
+  d5_hints:
+    l1: 立即隔离异常批次，100%核对在制/库存铜箔厚度/型号与MI/EQ；异常批按MI评估处置并通知客户
+    l2: 压合工位增加铜箔厚度/型号防错标识与开班MI双人核对表
+    l3: 修订压合领料/上机SOP/WI，明确双人核对与首件确认，完成培训考核
+    l4: Control Plan/PFMEA铜箔防错CCP更新并完成ECN横展
+  d6_hints:
+    l1: 连续3批次铜箔领料核对100%正确
+    l2: MI核对表运行≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 料
+    check: 铜箔厚度/型号/批次与MI/EQ一致性
+    relevance: 高
+    basis: 铜箔用错客诉
+  - dim: 法
+    check: 领料/核料/上机防错SOP
+    relevance: 高
+    basis: 来料防错
+  - dim: 人
+    check: 双人核对/首件确认
+    relevance: 高
+    basis: 人为防错
+  - dim: 法
+    check: MI/EQ变更与在制切换
+    relevance: 中
+    basis: 工程变更
+  why_seed:
+  - why: 为什么压合工序出现铜箔用错？（L1·【料】）
+    answer: 待结合MI/EQ与实物核对分析铜箔厚度/型号不符的直接影响
+    evidence: '[规则:铜箔用错+{process}]'
+  - why: 为什么领料/核料防错未能拦截？（L2·【法】）
+    answer: 待现场确认：领料单、MI/EQ版本、铜箔标识与上机核对记录
+    evidence: '[待现场确认:铜箔领料/MI核对记录]'
+  kb_refs:
+  - 不良#38
+- id: silkscreen_cycle_error
+  keywords:
+  - 周期错误
+  - 周期不对
+  - 周期错
+  - 字符周期
+  - 周期漏印
+  - 周期印错
+  - 周期不符
+  - DATE CODE错误
+  processes:
+  - 字符
+  - 丝印
+  - 喷印
+  defect_types:
+  - 外观
+  domain_keywords:
+  - 周期
+  - 字符
+  - DATE
+  - 喷印
+  - 标识
+  - 周期错误
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 树脂塞孔
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: '{process}字符周期/DATE CODE与订单/MI/客户要求不符或漏印'
+    l2: 字符程序/周期设定错误或换线/换单后未按SOP核对周期即量产
+    l3: 【执行层】字符SOP缺乏周期/DATE CODE与订单/MI双人核对及首件确认量化要求
+    l4: 【管理层】PFMEA/Control Plan未将字符周期防错纳入CCP
+  d5_hints:
+    l1: 隔离异常批次，100%周期/DATE CODE复检；更正程序/设定后首件周期确认再量产
+    l2: 字符工位增加周期/DATE CODE开班核对表与换单/换程序双人确认
+    l3: 修订字符SOP/WI，明确周期核对、首件确认与OQA复核标准，完成培训考核
+    l4: Control Plan/PFMEA字符周期CCP更新并完成ECN
+  d6_hints:
+    l1: 连续3批次周期/DATE CODE 100%正确，首件/OQA复核记录完整
+    l2: 周期核对表运行≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 人
+    check: 周期/DATE CODE核对与换单确认
+    relevance: 高
+    basis: 周期错误客诉
+  - dim: 法
+    check: 字符程序/周期设定SOP
+    relevance: 高
+    basis: 字符工艺
+  - dim: 机
+    check: 喷印/丝印程序版本管控
+    relevance: 高
+    basis: 程序防错
+  - dim: 法
+    check: 首件周期确认与OQA复核
+    relevance: 高
+    basis: 流出拦截
+  why_seed:
+  - why: 为什么在{process}工序出现周期/DATE CODE错误？（L1·【法】）
+    answer: 字符程序/周期设定与订单/MI不一致，或换单后未执行周期核对
+    evidence: '[规则:周期错误+{process}]'
+  - why: 为什么周期核对/首件确认未能拦截？（L2·【法】）
+    answer: 待现场确认：字符程序版本、周期设定记录、首件确认与换单核对
+    evidence: '[待现场确认:字符周期/程序记录]'
+  kb_refs:
+  - 不良#48
+- id: mi_spec_error
+  keywords:
+  - MI做错
+  - MI错误
+  - 阻焊颜色做错
+  - 颜色做错
+  - 工程资料错误
+  - MI与实物不符
+  - 阻焊颜色错
+  - MI阻焊
+  - 工程部做错
+  - MI阻焊颜色做错
+  processes:
+  - 工程部
+  - 工程
+  - MI
+  - 阻焊
+  - 绿油
+  defect_types:
+  - 外观
+  domain_keywords:
+  - MI
+  - 工程
+  - 颜色
+  - 阻焊
+  - 资料
+  - EQ
+  - MI阻焊颜色做错
+  forbidden_terms:
+  - 钉床
+  - 钻孔
+  - 树脂塞孔
+  l_m1e:
+  - 法
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: MI/工程资料（如阻焊颜色/工艺参数）与订单/客户要求不符导致批量按错误资料生产
+    l2: MI制作/审核/下发流程缺失或ECN未有效传递，产线未收到正确MI即投产
+    l3: 【执行层】MI制作/审核SOP缺乏订单/EQ/客户要求交叉核对及产线首件MI确认量化要求
+    l4: 【管理层】PFMEA/Control Plan未将MI/EQ变更验证与产线防错纳入CCP
+  d5_hints:
+    l1: 立即隔离异常批次，按正确MI/EQ评估处置；暂停产线直至MI/EQ确认正确
+    l2: 工程部与产线建立MI/EQ变更通知与开班MI核对表
+    l3: 修订MI制作/审核/下发SOP，明确交叉核对与产线首件MI确认，完成培训考核
+    l4: Control Plan/PFMEA MI/EQ变更CCP更新并完成ECN横展
+  d6_hints:
+    l1: 连续3批次MI/EQ与实物一致，首件MI确认记录完整
+    l2: MI变更通知/核对表运行≥2周
+    l3: SOP/WI受控发放
+    l4: Control Plan/PFMEA/ECN已生效
+  four_m1e:
+  - dim: 法
+    check: MI/EQ制作/审核/下发流程
+    relevance: 高
+    basis: MI错误客诉
+  - dim: 法
+    check: 订单/客户要求与MI交叉核对
+    relevance: 高
+    basis: 工程防错
+  - dim: 法
+    check: ECN/变更通知与产线接收确认
+    relevance: 高
+    basis: 变更管理
+  - dim: 人
+    check: 产线首件MI/EQ确认
+    relevance: 中
+    basis: 产线防错
+  why_seed:
+  - why: 为什么出现MI/工程资料与要求不符？（L1·【法】）
+    answer: 待结合订单/EQ核对分析MI制作或下发错误的直接影响
+    evidence: '[规则:MI错误+{process}]'
+  - why: 为什么MI审核/产线确认未能拦截？（L2·【法】）
+    answer: 待现场确认：MI版本、审核记录、ECN通知与产线首件MI确认
+    evidence: '[待现场确认:MI/EQ/ECN记录]'
+  kb_refs:
+  - 不良#53
+- id: laser_blind_drill_defect
+  keywords:
+  - 镭射盲孔钻穿
+  - 盲孔钻穿
+  - 盲孔未钻透
+  - 镭射盲孔
+  - 镭射钻孔
+  - 盲孔残胶
+  - 盲孔漏钻
+  - 孔径比
+  - 悬铜
+  - 镭射盲孔未钻透
+  - 镭射盲孔残胶
+  - 镭射盲孔漏钻
+  processes:
+  - 钻孔
+  defect_types: []
+  domain_keywords:
+  - 镭射盲孔钻穿
+  - 盲孔钻穿
+  - 盲孔未钻透
+  - 镭射盲孔
+  - 镭射钻孔
+  - 盲孔残胶
+  - 盲孔漏钻
+  - 镭射盲孔未钻透
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: 镭射盲孔钻穿/未钻透/残胶/漏钻/孔偏/孔径比/悬铜/玻纤突出等（ZL-PD-DR-12）
+    l2: 镭射能量过高或叠次过多
+    l3: 【执行层】钻孔相关SOP/点检标准缺乏量化判定基准，当班难以拦截镭射盲孔不良
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 钻孔关键设备参数与点检
+    relevance: 高
+    basis: 知识库-镭射盲孔不良
+  - dim: 法
+    check: 钻孔SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现镭射盲孔不良？（L1·【机】）
+    answer: 镭射盲孔钻穿/未钻透/残胶/漏钻/孔偏/孔径比/悬铜/玻纤突出等（ZL-PD-DR-12）
+    evidence: '[规则:镭射盲孔不良+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：镭射能量过高或叠次过多
+    evidence: '[待现场确认:镭射盲孔不良过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】钻孔相关SOP/点检标准缺乏量化判定基准，当班难以拦截镭射盲孔不良
+    evidence: '[规则:镭射盲孔不良标准缺失]'
+  d5_hints:
+    l1: 按 MI 孔型/介质厚度校能量；首件切片确认孔底铜面
+    l2: CCD 对位首件；焦深/光斑定期点检
+    l3: 程序与 MI 核对；同型号首板全孔型确认
+    l4: 调高能量/降速；首件切片确认孔底铜面完整
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#65-71
+  kb_refs:
+  - 不良#65
+  - 不良#66
+  - 不良#67
+  - 不良#68
+  - 不良#69
+  - 不良#70
+  - 不良#71
+- id: immersion_tin_white_pad
+  keywords:
+  - 沉锡焊盘发白
+  - 焊盘发白
+  - 沉锡发白
+  - 沉锡焊盘发白掉油
+  processes:
+  - 表面处理
+  defect_types: []
+  domain_keywords:
+  - 沉锡焊盘发白
+  - 焊盘发白
+  - 沉锡发白
+  - 沉锡焊盘发白掉油
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: B79-1P04T15842A1 焊盘发白掉油 8.54%（473PCS，出货 5536PCS）；沉锡后焊盘异常发白/掉油，与沉锡滚轮异物导致点状露铜机理不同。
+    l2: 沉锡前 PAD 氧化或前道阻焊结合力不足
+    l3: 【执行层】表面处理相关SOP/点检标准缺乏量化判定基准，当班难以拦截沉锡焊盘发白掉油
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 表面处理关键设备参数与点检
+    relevance: 高
+    basis: 知识库-沉锡焊盘发白掉油
+  - dim: 法
+    check: 表面处理SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现沉锡焊盘发白掉油？（L1·【机】）
+    answer: B79-1P04T15842A1 焊盘发白掉油 8.54%（473PCS，出货 5536PCS）；沉锡后焊盘异常发白/掉油，与沉锡滚轮异物导致点状露铜机理不同。
+    evidence: '[规则:沉锡焊盘发白掉油+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：沉锡前 PAD 氧化或前道阻焊结合力不足
+    evidence: '[待现场确认:沉锡焊盘发白掉油过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】表面处理相关SOP/点检标准缺乏量化判定基准，当班难以拦截沉锡焊盘发白掉油
+    evidence: '[规则:沉锡焊盘发白掉油标准缺失]'
+  d5_hints:
+    l1: 沉锡前 PAD 清洁确认；阻焊曝光能量收严
+    l2: 按 MI 管控沉锡参数；首件焊盘外观确认
+    l3: AVI 参数优化；新员工培训+切屏 1s
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#54
+  kb_refs:
+  - 不良#54
+- id: sm_pretreat_volcano_ash
+  keywords:
+  - 火山灰
+  - 火山灰前处理
+  - 前处理做错
+  - 前处理做错（火山灰）
+  processes:
+  - 阻焊
+  defect_types: []
+  domain_keywords:
+  - 火山灰
+  - 火山灰前处理
+  - 前处理做错
+  - 前处理做错（火山灰）
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: A102P02L19061A0 前处理做错成火山灰 100%（264PNL）；阻焊前处理工艺选错（应为磨板/除尘却走火山灰），影响油墨附着力。
+    l2: MI 前处理要求与产线执行不一致
+    l3: 【执行层】阻焊相关SOP/点检标准缺乏量化判定基准，当班难以拦截前处理做错（火山灰）
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 阻焊关键设备参数与点检
+    relevance: 高
+    basis: 知识库-前处理做错（火山灰）
+  - dim: 法
+    check: 阻焊SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现前处理做错（火山灰）？（L1·【机】）
+    answer: A102P02L19061A0 前处理做错成火山灰 100%（264PNL）；阻焊前处理工艺选错（应为磨板/除尘却走火山灰），影响油墨附着力。
+    evidence: '[规则:前处理做错（火山灰）+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：MI 前处理要求与产线执行不一致
+    evidence: '[待现场确认:前处理做错（火山灰）过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】阻焊相关SOP/点检标准缺乏量化判定基准，当班难以拦截前处理做错（火山灰）
+    evidence: '[规则:前处理做错（火山灰）标准缺失]'
+  d5_hints:
+    l1: 开班 MI 前处理工艺双人核对；首件确认
+    l2: 前处理工位工艺标识；QA 稽核药水/程序
+    l3: 前处理异常批隔离；评估退洗/报废
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#55
+  kb_refs:
+  - 不良#55
+- id: punch_forming_defect
+  keywords:
+  - 冲压破孔
+  - 冲反
+  - 冲压爆边
+  - 爆边
+  processes:
+  - 成型
+  defect_types: []
+  domain_keywords:
+  - 冲压破孔
+  - 冲反
+  - 冲压爆边
+  - 爆边
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: PFMEA 冲压：管位针小/定位孔偏致破孔；冲板方向放反；上下模板屑压伤；剪口钝化爆边/外形尺寸超差。
+    l2: 管位针偏移或定位孔偏
+    l3: 【执行层】成型相关SOP/点检标准缺乏量化判定基准，当班难以拦截冲压破孔/冲反/爆边
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 成型关键设备参数与点检
+    relevance: 高
+    basis: 知识库-冲压破孔/冲反/爆边
+  - dim: 法
+    check: 成型SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现冲压破孔/冲反/爆边？（L1·【机】）
+    answer: PFMEA 冲压：管位针小/定位孔偏致破孔；冲板方向放反；上下模板屑压伤；剪口钝化爆边/外形尺寸超差。
+    evidence: '[规则:冲压破孔/冲反/爆边+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：管位针偏移或定位孔偏
+    evidence: '[待现场确认:冲压破孔/冲反/爆边过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】成型相关SOP/点检标准缺乏量化判定基准，当班难以拦截冲压破孔/冲反/爆边
+    evidence: '[规则:冲压破孔/冲反/爆边标准缺失]'
+  d5_hints:
+    l1: 冲板前确认管位针；标准件首件确认
+    l2: 防呆孔/标记；首件外形核对
+    l3: 模具寿命按文件更换；铲模/喇叭孔评估
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#94
+  kb_refs:
+  - 不良#94
+- id: electrical_test_miss
+  keywords:
+  - 电测漏测
+  - 治具漏针
+  - 飞针漏测
+  - 飞针低阻测不出
+  - 飞针低阻测不出（孔铜偏薄）
+  processes:
+  - 测试
+  defect_types: []
+  domain_keywords:
+  - 电测漏测
+  - 治具漏针
+  - 飞针漏测
+  - 飞针低阻测不出
+  - 飞针低阻测不出（孔铜偏薄）
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: PFMEA 电测：叠板漏测导致好坏板混料；治具漏种测试针测不出；测试针变形无弹性；保护板硬质杂物。
+    l2: 叠板漏测，待测/已测区未划分
+    l3: 【执行层】测试相关SOP/点检标准缺乏量化判定基准，当班难以拦截电测漏测/治具漏针
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 测试关键设备参数与点检
+    relevance: 高
+    basis: 知识库-电测漏测/治具漏针
+  - dim: 法
+    check: 测试SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现电测漏测/治具漏针？（L1·【机】）
+    answer: PFMEA 电测：叠板漏测导致好坏板混料；治具漏种测试针测不出；测试针变形无弹性；保护板硬质杂物。
+    evidence: '[规则:电测漏测/治具漏针+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：叠板漏测，待测/已测区未划分
+    evidence: '[待现场确认:电测漏测/治具漏针过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】测试相关SOP/点检标准缺乏量化判定基准，当班难以拦截电测漏测/治具漏针
+    evidence: '[规则:电测漏测/治具漏针标准缺失]'
+  d5_hints:
+    l1: 划分待测板和已测板区域；过板点数核对
+    l2: 测试前检查针型/弹性；新治具首板全网络
+    l3: 装模清洁保护板；异常网络打印复核
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#95
+  kb_refs:
+  - 不良#95
+  - 不良#96
+- id: fqc_gold_surface_mix
+  keywords:
+  - 金面氧化
+  - 相似板混放
+  - FQC混板
+  - FQC 金面氧化
+  - FQC
+  processes:
+  - FQC
+  defect_types: []
+  domain_keywords:
+  - 金面氧化
+  - 相似板混放
+  - FQC混板
+  - FQC 金面氧化
+  - FQC
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: PFMEA FQC：沉金板放板时间太久金面氧化；相似型号板区域混放；检板后氧化未再过清洗线；刮花露铜漏检。
+    l2: 金面/沉金板周转超时
+    l3: 【执行层】FQC相关SOP/点检标准缺乏量化判定基准，当班难以拦截FQC 金面氧化/相似板混放
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: FQC关键设备参数与点检
+    relevance: 高
+    basis: 知识库-FQC 金面氧化/相似板混放
+  - dim: 法
+    check: FQCSOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现FQC 金面氧化/相似板混放？（L1·【机】）
+    answer: PFMEA FQC：沉金板放板时间太久金面氧化；相似型号板区域混放；检板后氧化未再过清洗线；刮花露铜漏检。
+    evidence: '[规则:FQC 金面氧化/相似板混放+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：金面/沉金板周转超时
+    evidence: '[待现场确认:FQC 金面氧化/相似板混放过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】FQC相关SOP/点检标准缺乏量化判定基准，当班难以拦截FQC 金面氧化/相似板混放
+    evidence: '[规则:FQC 金面氧化/相似板混放标准缺失]'
+  d5_hints:
+    l1: 不同型号分区摆放；金板限时流转
+    l2: 修理后再过清洗线；棉手套作业
+    l3: 40 倍镜专项检查；漏工序核对清单
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#97
+  kb_refs:
+  - 不良#97
+- id: lamination_stack_reversed
+  keywords:
+  - 叠反
+  - 芯板叠反
+  - MES防叠反
+  - 叠反短路
+  processes:
+  - 压合
+  defect_types: []
+  domain_keywords:
+  - 叠反
+  - 芯板叠反
+  - MES防叠反
+  - 叠反短路
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: PFMEA 压合工序：芯板叠层顺序错误（叠反），MES 防叠反失效导致内层图形错位短路，客户端信号不良。
+    l2: 未开启 MES 防叠反系统
+    l3: 【执行层】压合相关SOP/点检标准缺乏量化判定基准，当班难以拦截叠反短路
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 压合关键设备参数与点检
+    relevance: 高
+    basis: 知识库-叠反短路
+  - dim: 法
+    check: 压合SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现叠反短路？（L1·【机】）
+    answer: PFMEA 压合工序：芯板叠层顺序错误（叠反），MES 防叠反失效导致内层图形错位短路，客户端信号不良。
+    evidence: '[规则:叠反短路+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：未开启 MES 防叠反系统
+    evidence: '[待现场确认:叠反短路过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】压合相关SOP/点检标准缺乏量化判定基准，当班难以拦截叠反短路
+    evidence: '[规则:叠反短路标准缺失]'
+  d5_hints:
+    l1: 预叠/熔合强制开启 MES；叠反报警停机
+    l2: 每班用标准板检测防叠反功能
+    l3: 芯板层次色标/Mark 目视双检
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#84
+  kb_refs:
+  - 不良#84
+- id: enig_surface_defect
+  keywords:
+  - 沉金发白
+  - 金面发白
+  - 沉金粗糙
+  - 金面粗糙
+  - 沉金渗金
+  - 露铜
+  - 金面发红
+  - 沉金金面发白粗糙
+  processes:
+  - 表面处理
+  defect_types: []
+  domain_keywords:
+  - 沉金发白
+  - 金面发白
+  - 沉金粗糙
+  - 金面粗糙
+  - 沉金渗金
+  - 露铜
+  - 金面发红
+  - 沉金金面发白粗糙
+  forbidden_terms: []
+  l_m1e:
+  - 机
+  - 法
+  - 法
+  - 法
+  layer_semantics:
+    l1: PFMEA 沉镍金：活化/后浸异常致渗金；化镍后露铜；化金后金面发红，功能/外观不良。
+    l2: 活化药水污染或浓度异常
+    l3: 【执行层】表面处理相关SOP/点检标准缺乏量化判定基准，当班难以拦截沉金渗金/露铜/金面发红
+    l4: 【管理层】Control Plan/PFMEA未将关键工艺参数纳入CCP及ECN横展
+  four_m1e:
+  - dim: 机
+    check: 表面处理关键设备参数与点检
+    relevance: 高
+    basis: 知识库-沉金渗金/露铜/金面发红
+  - dim: 法
+    check: 表面处理SOP/WI与首件确认
+    relevance: 高
+    basis: 知识库沉淀
+  - dim: 人
+    check: 当班培训与操作复核
+    relevance: 中
+    basis: 4M1E
+  - dim: 料
+    check: 辅料/油墨/钻咀批次与有效期
+    relevance: 中
+    basis: 4M1E
+  why_seed:
+  - why: 为什么在{process}工序出现沉金渗金/露铜/金面发红？（L1·【机】）
+    answer: PFMEA 沉镍金：活化/后浸异常致渗金；化镍后露铜；化金后金面发红，功能/外观不良。
+    evidence: '[规则:沉金渗金/露铜/金面发红+{process}]'
+  - why: 为什么过程控制未能当班拦截？（L2·【法】）
+    answer: 待现场确认：活化药水污染或浓度异常
+    evidence: '[待现场确认:沉金渗金/露铜/金面发红过程记录]'
+  - why: 为什么SOP/点检无法有效拦截？（L3·【法】）
+    answer: 【执行层】表面处理相关SOP/点检标准缺乏量化判定基准，当班难以拦截沉金渗金/露铜/金面发红
+    evidence: '[规则:沉金渗金/露铜/金面发红标准缺失]'
+  d5_hints:
+    l1: 活化槽定期分析；后浸去除残留活化液
+    l2: 化镍参数控制计划；首件金厚/镍厚测
+    l3: 化金槽浓度/温度点检；异常板隔离分析
+    l4: 更新Control Plan/PFMEA，纳入CCP并完成ECN横展
+  d6_hints:
+    l1: 连续3批次无同类不良，围堵/首件记录完整
+    l2: 点检表运行≥2周，超差停线处置率100%
+    l3: 新版SOP/WI已受控发放，培训考核100%
+    l4: Control Plan/PFMEA/ECN已批准生效
+  kb_ref: 不良#98
+  kb_refs:
+  - 不良#98
+  - 不良#99
 default_rule:
   four_m1e:
-    - { dim: 人, check: 当班操作是否按SOP执行, relevance: 中, basis: 4M1E通用 }
-    - { dim: 机, check: 关键设备参数与点检记录, relevance: 中, basis: 4M1E通用 }
-    - { dim: 料, check: 原材料/辅料批次与来料检验, relevance: 中, basis: 4M1E通用 }
-    - { dim: 法, check: 工艺参数、作业指导书, relevance: 高, basis: 4M1E通用 }
-    - { dim: 环, check: 温湿度/洁净度等环境条件, relevance: 低, basis: 4M1E通用 }
+  - dim: 人
+    check: 当班操作是否按SOP执行
+    relevance: 中
+    basis: 4M1E通用
+  - dim: 机
+    check: 关键设备参数与点检记录
+    relevance: 中
+    basis: 4M1E通用
+  - dim: 料
+    check: 原材料/辅料批次与来料检验
+    relevance: 中
+    basis: 4M1E通用
+  - dim: 法
+    check: 工艺参数、作业指导书
+    relevance: 高
+    basis: 4M1E通用
+  - dim: 环
+    check: 温湿度/洁净度等环境条件
+    relevance: 低
+    basis: 4M1E通用
   why_seed:
-    - why: 为什么在{process}工序出现{abnormal}？
-      answer: 待结合MES工序与现场确认，从4M1E维度排查最可能因素
-      evidence: "[规则:默认+{process}]"
-    - why: 为什么该因素在该批次发生？
-      answer: 待现场确认：当班参数记录、设备状态、来料批次
-      evidence: "[待现场确认:生产记录]"
+  - why: 为什么在{process}工序出现{abnormal}？
+    answer: 待结合MES工序与现场确认，从4M1E维度排查最可能因素
+    evidence: '[规则:默认+{process}]'
+  - why: 为什么该因素在该批次发生？
+    answer: 待现场确认：当班参数记录、设备状态、来料批次
+    evidence: '[待现场确认:生产记录]'
+  process_hints:
+    开料:
+      typical_defects:
+      - 板料划伤
+      - 尺寸偏差
+      - 混料
+      - 铜箔/板材领用错误
+      checks:
+      - 领料未核对型号/规格，铜箔与 MI 叠构不一致流入压合
+      - 板料搬运刮伤，后续工序放大为开路/缺口
+      countermeasures:
+      - 开料/压合领料双人核对；铜箔、PP 与工单 MI 一致
+      - 搬运规范；来料划伤板隔离，不流入内层
+    内层:
+      typical_defects:
+      - 内层开路
+      - 内层短路（干膜碎屑）
+      checks:
+      - 内层取放板剐伤油墨层，蚀刻时无法保护线路
+      - 曝光仅清洁菲林，玻璃框周边干膜碎屑未清洁
+      - 干膜尺寸与样品不符，板边产生干膜屑
+      countermeasures:
+      - 指定全自动曝光机生产；内层不良 PNL 直接报废补投
+      - 曝光框区域无尘布擦拭；工单标注干膜尺寸
+      - 品管稽核无尘室环境，重点识别干膜残屑
+    压合:
+      typical_defects:
+      - 涨缩尺寸不合格（孔到孔 / 光学点超差）
+      - 板厚超差
+      checks:
+      - 压合打靶后未测涨缩，板边无标识，员工误认已测
+      - 外层预放系数不合理（如 Y 向 3.6% vs 正常 1.5%）
+      - 叠层设计忽略白油厚度，板厚超差
+      - PP 型号/规格用错，介电/厚度异常
+      - 铜箔型号与 MI 不符
+      countermeasures:
+      - 压合后 100% 测涨缩，做标识分堆开槽
+      - 参照正常板数据修正预放系数；X/Y 分别评估
+      - 项目评估与研发沟通；厚度管控含油墨层
+      - 压合领料与 MI 叠构核对；PP 用错批次整批隔离
+      - 开料铜箔标识与工单双人确认；压合前复核
+    钻孔:
+      typical_defects:
+      - 孔位偏差
+      - 孔壁粗糙
+      - 钉头
+      - 断针
+      - 漏钻
+      - 孔披锋
+      checks:
+      - 钻带/程序选错或漏孔，生产完成后才发现
+      - 钻针寿命超限，孔壁粗糙、孔披锋
+      - 铝片垫板磨损，孔位/孔径漂移
+      - 树脂塞孔前钻孔漏钻，塞孔后无法补钻
+      countermeasures:
+      - 钻孔首件确认孔数；同周期 WIP/成品追溯隔离（如 576PNL）
+      - 钻针寿命管理；孔披锋纳入 IPQC/FQC 检验标准
+      - 优化转速进给；铝片垫板定期更换
+      - 树脂塞孔前 100% 核对钻孔；漏钻按 drill_miss 规则围堵
+    沉铜:
+      typical_defects:
+      - 孔无铜
+      - 孔铜薄弱
+      - 沉铜后起泡
+      - 通孔开路（后段检出）
+      checks:
+      - 除胶渣/微蚀不彻底，沉铜附着力差
+      - 沉铜—板电孔铜不完整，后段飞针/测试开路
+      countermeasures:
+      - 按 MI 管控药水浓度与工艺时间；周期性切片测孔铜
+      - 过孔不良追溯沉铜/钻孔/层压；四线测试不可减配
+    电镀:
+      typical_defects:
+      - 铜厚超差
+      - 孔铜/面铜不均
+      - 蚀刻后线宽不符
+      - 阻焊段油墨堆高
+      - 树脂空洞
+      - 漏塞孔
+      - 塞孔前漏钻
+      checks:
+      - 图电铜厚 ≥86.7μm，阻焊一次丝印油墨堆高、文字框缺
+      - 孔铜厚度不足，测试开路
+      - 蚀刻缺胶/侧蚀过大，线路缺口或 AOI 撞断线
+      - 图电参数下发错误或未按配方执行
+      - 塞孔油墨真空度/压力不足，孔内形成空洞
+      countermeasures:
+      - 厚铜评估分次丝印或减铜；MI 备注铜厚与阻焊工艺匹配
+      - IPQC 孔铜/面铜测量记录；孔铜对比片周期性验证
+      - 蚀刻首件切片；显影后 AOI 拦截缺胶
+      - EAP 参数下发记录；变更日志核对
+      - 按 MI 管控塞孔参数；首件切片确认孔内填充
+    外层线路:
+      typical_defects:
+      - MARK点涨缩
+      - 锣带多锣尺寸偏小
+      - 侧边露铜
+      - 曝光曝反
+      - 菲林擦花
+      - 显影不净
+      - 蚀刻缺胶
+      - PAD/BGA偏位
+      - 开路
+      - 短路
+      - 线宽不足
+      - 残铜
+      checks:
+      - 菲林贴反/曝反，线路极性错误
+      - 菲林/干膜擦花，蚀刻后开路或残铜
+      - 大批量曝光能量或对位异常
+      - 外层显影不净，残胶或缺口
+      - 蚀刻前干膜缺胶（蚀刻缺胶）
+      countermeasures:
+      - 曝光首件确认；菲林方向标识与工单核对
+      - 指定全自动曝光机；菲林挂钩垂直放置，旧菲林报废
+      - 批次首末件加严；异常批次冻结 WIP
+      - 显影首件切片；侧蚀量纳入 IPQC 监控
+      - 显影后 AOI；蚀刻首件显微镜检
+    阻焊:
+      typical_defects:
+      - 露铜
+      - 积油
+      - 显影不净
+      - 立碑
+      - 板面异物
+      - 返工不良
+      - VIA掉油
+      - 磨板超时
+      - 前处理做错
+      - 孔口/VIA积油
+      - 最小焊盘油墨偏厚
+      - 假性漏铜
+      checks:
+      - 磨板进无尘房超时（>48H），VIA 吸水汽，高温冲开孔边油墨
+      - 尾数板无时间标识，无法识别磨板后停放时间
+      - 塞孔后未粘尘/除尘，烤板静电吸附异物
+      - 丝印前未检查/清洁台面油渣、干油渣，静电吸附异物落入油墨
+      - 油墨添加不当，网版底部积油
+      countermeasures:
+      - 超 48H 须二次磨板，返磨≤2 次，纳入 SOP（ZL-PD-SM-07）
+      - 磨板后做时间标识，分堆管理
+      - 丝印前增加板面清洁/除尘；三级标准板 MI 要求除尘后再丝印
+      - 修订《阻焊丝印操作指引》；丝印前检查台面；每班清洁机身/台面/周边
+      - 规范油墨添加；生产前点检设备
+    字符:
+      typical_defects:
+      - 字符油墨上 PAD
+      - 文字框缺
+      - 二维码类
+      checks:
+      - 字符曝光台面异物阻碍网版曝光，网浆未固化脱落
+      - 黄油字符透明度高，AVI 常规参数无法识别
+      - 阻焊丝印孔口/槽孔积油，油墨堆高，字符网版无法下油
+      - 积油未在阻焊段拦截，传导至字符表现为文字框缺
+      - 喷码防重码未开、多台未联网、按 SET 误加空格
+      countermeasures:
+      - 增加吸尘器清洁台面
+      - AVI 参数优化（如增加绿油 4 后报点）
+      - 规范油墨添加、位移常开；阻焊段消除积油后再流转字符
+      - 积油标准加入成品检验规范；AVI 重点检验槽孔及文字框位置；FQC 主管培训
+      - 设备防呆/密保；改每 PCS 设定；首中末件检验
+    表面处理:
+      typical_defects:
+      - 锡高 / 焊盘锡渣
+      - PAD 点状露铜
+      - 金面氧化
+      - 焊盘污染（与阻焊/字符段油墨残留区分）
+      checks:
+      - 风刀清洁频率低（35pnl/次），锡渣残留，出锡炉焊料飞溅
+      - 热风整平飞溅焊料无遮挡
+      - AVI 可检出但复检速度太快漏检
+      - 沉锡传送滚轮异物反粘 PAD，络合剂无法沉锡，搬动时脱落露铜
+      - 新员工 + AVI 0.5s 过快，露铜位置小易漏
+      countermeasures:
+      - 改为 30pnl/次，达次数停机报警提醒清洁
+      - 锡炉增加副槽挡板
+      - 定岗定人检验；客诉告知单培训
+      - 更换沉锡线滚轮，旧滚轮报废
+      - 一对一培训；AVI 停顿 1s 并设密码
+    成型:
+      typical_defects:
+      - 锣型曝边
+      - 尺寸偏小
+      - 断刀漏补锣
+      - 开路烧板
+      checks:
+      - 锣型下刀速 0.8m/min 过快，1.6mm 刀冲击力大导致 FR4 表皮曝边
+      - 成型后边缘粉尘与曝边目视相近，IPQC 漏检
+      - SET 中间漏空位太长，定位钉少导致浪刀、尺寸偏小
+      - 1.5mm 精修刀断刀，员工未按流程补锣
+      - 样品 2 轴锣机刀径短，锣板烧板导致线路开路
+      countermeasures:
+      - 下刀速降为 0.7m/min；或螺旋/斜线下刀
+      - 首件清洗后再检验；重点检下刀位置
+      - SET 中间新增定位钉（如 +5 个）；FQA 抽测加量
+      - 梳理断刀处理流程；每个轴底板抽检 1set 全尺寸
+      - 发现烧板立即报废；飞针异常板面画标识
+    测试:
+      typical_defects:
+      - 开路漏流出
+      - 微短/异物短路
+      checks:
+      - 大板飞针在成型前，不良板无标识，FQC 无法检开路
+      - 维修品手动复测误放 PASS 区
+      - 零星失效未及时标识
+      - 过孔不良（镀铜/钻孔/层压）
+      - 阻焊丝印台面铜丝残留反粘网板，造成微短
+      countermeasures:
+      - 飞针异常板面画标识；找点人员划板标识
+      - 取消尾数手工复测，全部自动测试；PASS 票核对
+      - 导入自动四线测试 + 自动打标报废
+      - 四线测试不可减配；周期性万孔测试
+      - 每班吸尘器清洁地面/台面；丝印区铺粘尘纸
+    FQC:
+      typical_defects:
+      - 检验漏失
+      - 补油不良
+      - 积油
+      - 误判放行
+      checks:
+      - AVI 画面停顿 0.3~0.5s，VRS 复判太快
+      - 返修品仅检返修点，未全检整板
+      - Repair 补油后未二次 AVI
+      - FQC 补油技能低，补油量大导致积油
+      - 补油机预烤 8s 不足，油墨返粘相邻板
+      countermeasures:
+      - 统一 0.6~1s，设密码，纳入 SOP（ZL-PD-FQC-11）
+      - 改为整板检验
+      - AVI → VRS → 修理 → 二次 AVI → VRS → 转板
+      - SOP + 现场培训；维修品改 AVI 机检
+      - 预烤改为 10s；单 PCS 平放千层架
+    FQA:
+      typical_defects:
+      - 出货检验漏失
+      - 可靠性测试缺失
+      checks:
+      - FQA 3M 拉力测试缺失（立碑/掉油）
+      - 检验台面 OK/NG 混放，FQA 监督不到位
+      - 包装/FQC 未逐片核对客户料号
+      countermeasures:
+      - FQA 检验 3M 胶 25SET 拉力测试
+      - 不良板放规定区域，FQA 监督；台面每班清洁
+      - 相似料号 MI 备注；FQC/包装过数 QA 确认
+    包装:
+      typical_defects:
+      - 少板
+      - 混板
+      - 相似型号混货
+      checks:
+      - 装箱时未每包核对实物与标签
+      - 尾数板管理不规范，凑整箱取错型号
+      - 尾数板点数后未称重
+      - OQA 验箱只能看标签，无法确认少板
+      - 相似型号同时包装，标签未核对总数
+      countermeasures:
+      - 修订 SOP，贴内标与装箱每包核对；标签加厂编/包装时间
+      - 尾数板标注型号/周期/数量入尾数仓，专人管理
+      - 装箱后每箱称重，同型号统一规格，公差 ±0.5Kg
+      - 专人验箱；增补人员；定期抽样检验
+      - 隔离或分时/分台作业；识别产品后再打印标签

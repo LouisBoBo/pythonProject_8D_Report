@@ -189,7 +189,7 @@ IF 两路汇合见 [`../MES_SQL_接线.md`](../MES_SQL_接线.md)「变量聚合
 | `report_skeleton_json` | **string** | → **LLM Prompt**（8D 骨架，润色基准） |
 | `message` | string | 成功 / 警告 |
 
-规则唯一源文件：**`dify/rules/d4_defect_rules.yaml`**（当前 **v1.9.5**）
+规则唯一源文件：**`dify/rules/d4_defect_rules.yaml`**（当前 **v2.0.0**，含不良/工序知识库同步）
 
 | 场景 | 规则来源 |
 |------|----------|
@@ -207,6 +207,15 @@ IF 两路汇合见 [`../MES_SQL_接线.md`](../MES_SQL_接线.md)「变量聚合
 | 可选 | 更新评估/润色 Prompt |
 
 改 YAML 或 `d3_containment_builder.py` 后务必：`python3 scripts/build_dify_workflow_yaml.py`
+
+**知识库 → 规则库同步**（改 `docs/知识库/*.md` 后）：
+
+```bash
+python3 scripts/sync_kb_to_d4_rules.py --write
+python3 scripts/build_dify_workflow_yaml.py
+```
+
+不良库 103 条合并进规则 `why_seed` / `d5_hints`；工序库 15 工序写入 `default_rule.process_hints` 作未命中兜底。
 
 **一期案例库（FastAPI 路径）：** `GET /mes/data-bundle` 含 `similar_cases`；Dify SQL 路径暂无此字段。
 
