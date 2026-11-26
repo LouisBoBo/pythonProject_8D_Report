@@ -11,6 +11,8 @@
   python3 scripts/batch_run_8d.py --tier l3 --dify-only --confirm-dify-sync --out docs/batch_results/batch_l3_spot.md
   # L4 发版前全量 LLM 评估
   python3 scripts/batch_run_8d.py --limit 30 --dify-only --confirm-dify-sync --out docs/batch_results/batch_30_loop_release.md
+  # L5 LangGraph + DeepAgents（MES + 多轮闭环；无 LLM_API_KEY 时走 stub）
+  python3 scripts/batch_run_8d.py --limit 3 --langgraph --mock --force --out docs/batch_results/batch_l5_langgraph_smoke.md
 """
 
 from __future__ import annotations
@@ -208,6 +210,41 @@ def _fetch_bundle_direct(part_no: str, reason: str) -> dict[str, Any]:
 
     bundle = MesAdapter().fetch_part_data_bundle(part_no, reason)
     return bundle.model_dump(mode="json")
+
+
+def _run_langgraph_case(part_no: str, reason: str, expected_rule: str) -> dict[str, Any]:
+    """L5：LangGraph + DeepAgents 全链路（与 Dify Loop 同构）。"""
+    t0 = time.perf_counter()
+    row: dict[str, Any] = {
+        "part_no": part_no,
+        "reason": reason,
+        "expected_rule": expected_rule,
+        "ok": False,
+        "score_mode": "langgraph",
+    }
+    sys.path.insert(0, str(ROOT / "backend"))
+    try:
+        from app.agent_8d import run_8d
+
+        result = run_8d(part_no, reason)
+        row["elapsed_s"] = round(time.perf_counter() - t0, 2)
+        row["total_score"] = result.total_score
+        row["qualified"] = result.qualified
+        row["ok"] = bool(result.ok)
+        row["message"] = result.message
+        row["agent_iterations"] = result.agent_iterations
+        row["thread_id"] = result.thread_id
+        if result.report:
+            d4 = result.report.get("d4_root_cause") if isinstance(result.report, dict) else None
+            # matched_rule 在 d4_context，不在最终 report；保留合格标记即可
+            row["has_d4"] = bool(isinstance(d4, dict) and d4.get("why_chain"))
+        if not result.ok:
+            row["error"] = result.message
+        return row
+    except Exception as exc:
+        row["elapsed_s"] = round(time.perf_counter() - t0, 2)
+        row["error"] = str(exc)
+        return row
 
 
 def _fetch_bundle(api_base: str, api_key: str, part_no: str, reason: str) -> dict[str, Any]:
@@ -529,6 +566,11 @@ def main() -> int:
         help="仅调 Dify 全链路（跳过本地 MES，适合 VPN 不通时拿 LLM 评分）",
     )
     parser.add_argument(
+        "--langgraph",
+        action="store_true",
+        help="L5：LangGraph+DeepAgents 全链路（MES→多轮生成评估；见 docs/AGENT_8D_LANGGRAPH.md）",
+    )
+    parser.add_argument(
         "--passed-v193",
         action="store_true",
         help="仅跑 batch_30_v193 合格 18 条",
@@ -618,12 +660,16 @@ def main() -> int:
     rows: list[dict[str, Any]] = []
 
     mode_label = []
+    if args.langgraph:
+        mode_label.append("LangGraph")
     if args.dify:
         mode_label.append("Dify")
     if args.mock:
         mode_label.append("Mock")
     if args.dify_only:
         mode_label.append("DifyOnly")
+    elif args.langgraph:
+        mode_label.append("L5")
     elif args.http:
         mode_label.append("HTTP")
     else:
@@ -634,7 +680,10 @@ def main() -> int:
     tier_label = {i: k for k, ids in TIER_CASES.items() for i in ids if k in ("fix", "volatile", "sentinel")}
     for idx, part_no, reason, expected in cases:
         print(f"[{idx}/{len(cases)}] {part_no} | {reason} …", flush=True)
-        if args.dify_only:
+        if args.langgraph:
+            row = _run_langgraph_case(part_no, reason, expected)
+            row["idx"] = idx
+        elif args.dify_only:
             t0 = time.perf_counter()
             row: dict[str, Any] = {
                 "part_no": part_no,
@@ -691,10 +740,21 @@ def main() -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = str(out_dir / f"batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md")
 
-    report_score_mode = "dify" if args.dify else "local"
+    if args.langgraph:
+        report_score_mode = "langgraph"
+        mode_name = "L5 LangGraph+DeepAgents" + ("(Mock)" if args.mock else "")
+    elif args.dify_only:
+        report_score_mode = "dify"
+        mode_name = "Dify全链路"
+    elif args.dify:
+        report_score_mode = "dify"
+        mode_name = "Dify+本地"
+    else:
+        report_score_mode = "local"
+        mode_name = "L1本地基线(Mock)" if args.mock else "L1本地基线"
     report = _render_report(
         rows,
-        mode="Dify全链路" if args.dify_only else ("Dify+本地" if args.dify else ("L1本地基线(Mock)" if args.mock else "L1本地基线")),
+        mode=mode_name,
         api_base=args.api,
         score_mode=report_score_mode,
     )

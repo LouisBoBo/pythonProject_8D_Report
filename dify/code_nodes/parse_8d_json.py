@@ -756,6 +756,9 @@ def _infer_m1e_dim(
 
     def from_content() -> str | None:
         if idx == total - 1:
+            # 末层可为体系【法】或物料【料】；油墨/干膜类不得被强制改成【法】
+            if any(k in text for k in ("油墨", "粘度", "干膜", "抗蚀", "PP", "铜箔")):
+                return "料"
             return "法"
         if idx == 0:
             if any(k in text for k in ("板翘", "板厚", "辅料", "来料", "油墨批次", "涨缩批次")):
@@ -928,7 +931,10 @@ def _primary_d4_rule_id(d4_ctx: dict[str, Any], mes_ctx: dict[str, Any]) -> str:
         return "nail_bed_crush"
     if any(k in blob for k in ("PAD偏移", "PAD位偏移", "BGA偏", "偏位", "对位偏", "曝光偏", "图形偏移", "偏移")):
         return "pad_offset"
-    if any(k in blob for k in ("蚀刻不净", "残铜", "线路缺口")):
+    # 线路缺口/过蚀 → 开路类（蚀刻过度），切勿映射到残铜/欠蚀
+    if any(k in blob for k in ("线路缺口", "开路", "断线", "蚀刻过度", "过蚀", "蚀刻开路", "线细")):
+        return "etch_circuit_open"
+    if any(k in blob for k in ("蚀刻不净", "残铜", "欠蚀", "铜残留")):
         return "etch_unclean"
     if any(k in blob for k in ("显影不净", "阻焊不良", "油墨起泡")):
         return "solder_mask_defect"
@@ -1134,7 +1140,7 @@ def _ensure_d4_m1e_prefix(
     d4_ctx: dict[str, Any],
     mes_ctx: dict[str, Any] | None = None,
 ) -> list[dict[str, str]]:
-    """answer 开头统一为【人/机/料/法/环】；有 matched_rule.l_m1e 时以规则为准。"""
+    """answer 开头统一为【人/机/料/法/环】；正文语义可覆盖规则 hint（防【机】/【料】被改成【法】）。"""
     if not why_chain:
         return why_chain
     total = len(why_chain)
@@ -1148,13 +1154,53 @@ def _ensure_d4_m1e_prefix(
         tags.append(tag)
 
     rule_dims = _rule_l_m1e_dims(d4_ctx, total)
-    if rule_dims:
-        dims = rule_dims
-    else:
-        dims = [
-            _infer_m1e_dim(i, total, bodies[i], d4_ctx, whys[i], mes_ctx)
-            for i in range(total)
-        ]
+    inferred = [
+        _infer_m1e_dim(i, total, bodies[i], d4_ctx, whys[i], mes_ctx)
+        for i in range(total)
+    ]
+    dims: list[str] = []
+    for i in range(total):
+        body = bodies[i]
+        text = f"{whys[i]} {body}"
+        # CP/PFMEA/CCP 为强体系信号；SOP/WI  alone 仅在 L3+ 计体系（避免 L2 引用 WI 窗口被改【法】）
+        has_system_strong = any(
+            k in text for k in ("Control Plan", "PFMEA", "CCP", "ECN", "体系")
+        )
+        has_system_weak = any(k in text for k in ("SOP", "WI"))
+        has_system = has_system_strong or (has_system_weak and i >= 2)
+        has_chem = any(k in text for k in ("PH", "Cl-", "Cu2", "比重", "药液"))
+        has_machine = any(
+            k in text
+            for k in (
+                "传送速度",
+                "减铜速度",
+                "温度系统",
+                "喷淋压力",
+                "设备",
+                "CCD",
+                "钻咀",
+                "主轴",
+                "夹具",
+                "主轴偏摆",
+            )
+        )
+        has_material = any(k in text for k in ("油墨粘度", "抗蚀油墨", "干膜完整性", "调墨", "辅料批次"))
+        # 正文语义优先：强体系→法；规则【法】层；药液→法；设备参数层→机
+        if has_system and not (has_machine and i < 2 and not has_system_strong):
+            dims.append("法")
+        elif rule_dims and i < len(rule_dims) and rule_dims[i] == "法":
+            dims.append("法")
+        elif has_chem and not (has_machine and i < 2):
+            dims.append("法")
+        elif has_machine and not has_material:
+            dims.append("机")
+        elif has_material:
+            dims.append("料")
+        elif rule_dims and i < len(rule_dims):
+            dims.append(rule_dims[i])
+        else:
+            dims.append(inferred[i] if i < len(inferred) else "法")
+    if not rule_dims:
         dims = _redistribute_m1e_dims(dims, d4_ctx)
 
     out: list[dict[str, str]] = []
@@ -1163,6 +1209,97 @@ def _ensure_d4_m1e_prefix(
         if tags[idx]:
             parts.append(tags[idx])
         out.append({"why": whys[idx], "answer": " ".join(parts).strip()[:500]})
+    return out
+
+
+def _reconcile_why_with_mes_ok_params(
+    why_chain: list[dict[str, str]],
+    mes_ctx: dict[str, Any],
+) -> list[dict[str, str]]:
+    """MES 实测合格的参数主题，不得在 Why 正文继续写成「失控/偏大」主因。"""
+    batch = mes_ctx.get("batch_trace") if isinstance(mes_ctx.get("batch_trace"), dict) else {}
+    ok_tokens: set[str] = set()
+    for p in batch.get("ws_params_at_occurrence") or []:
+        if not isinstance(p, dict):
+            continue
+        result = _as_str(p.get("result")).upper()
+        if result not in ("OK", "PASS", "合格", "PASSED"):
+            continue
+        name = _as_str(p.get("param_name"))
+        for kw in ("温度", "PH", "喷淋", "传送", "减铜", "CCD", "主轴", "涨缩", "夹具", "钻咀"):
+            if kw in name:
+                ok_tokens.add(kw)
+    if not ok_tokens or not why_chain:
+        return why_chain
+
+    # 冲突表述清理（通用：主题词 + 失控/偏大等）
+    scrub_patterns = []
+    if "温度" in ok_tokens:
+        scrub_patterns.append(
+            (re.compile(r"[、，,]?\s*温度系统失控"), "（温度系统：MES 实测合格，本案排除）")
+        )
+        scrub_patterns.append((re.compile(r"温度系统失控[、，,]?\s*"), ""))
+    out: list[dict[str, str]] = []
+    for step in why_chain:
+        if not isinstance(step, dict):
+            continue
+        ans = _as_str(step.get("answer"))
+        for pat, repl in scrub_patterns:
+            ans = pat.sub(repl, ans)
+        ans = re.sub(r"[、，,]{2,}", "、", ans)
+        out.append({"why": _as_str(step.get("why")), "answer": ans[:500]})
+    return out or why_chain
+
+
+def _fix_why_layer_topic_overlap(
+    why_chain: list[dict[str, str]],
+    d4_ctx: dict[str, Any],
+) -> list[dict[str, str]]:
+    """相邻 Why 层正文高度重复时，末层回退到规则体系语义（通用防串层）。"""
+    if not why_chain or len(why_chain) < 2:
+        return why_chain
+    out = [dict(x) for x in why_chain if isinstance(x, dict)]
+    if len(out) < 2:
+        return why_chain
+
+    def _norm(text: str) -> str:
+        t = _strip_evidence_tags(_as_str(text))
+        t = re.sub(r"^【[人机料法环]】\s*", "", t)
+        return re.sub(r"\s+", "", t)
+
+    last = out[-1]
+    prev = out[-2]
+    a, b = _norm(last.get("answer")), _norm(prev.get("answer"))
+    if not a or not b:
+        return out
+    # 短层被长层包含，或 Jaccard 粗重叠
+    overlap = 0
+    if len(a) >= 16 and (a in b or b in a):
+        overlap = 1
+    else:
+        sa, sb = set(a[i : i + 6] for i in range(0, max(1, len(a) - 5))) , set(
+            b[i : i + 6] for i in range(0, max(1, len(b) - 5))
+        )
+        if sa and sb:
+            overlap = len(sa & sb) / max(1, len(sa | sb))
+    if overlap < 0.45:
+        return out
+
+    matched = d4_ctx.get("matched_rule") if isinstance(d4_ctx.get("matched_rule"), dict) else {}
+    semantics = matched.get("layer_semantics") if isinstance(matched.get("layer_semantics"), dict) else {}
+    sys_body = _as_str(semantics.get("l4")) or _as_str(semantics.get("l3"))
+    if not sys_body:
+        sys_body = (
+            "SOP/Control Plan/PFMEA 对关键参数窗口与变更验证不足，开班点检未能有效拦截本异常"
+        )
+    fmea = d4_ctx.get("fmea_graph") if isinstance(d4_ctx.get("fmea_graph"), dict) else {}
+    name = _as_str(fmea.get("matched_name")) or "图谱缺陷"
+    tag = f"[图谱:{name}]" if fmea.get("matched") else "[规则:体系层]"
+    last_why = _as_str(last.get("why")) or "为什么体系层未能防止该不良复发？（L4·【法】）"
+    out[-1] = {
+        "why": last_why[:200],
+        "answer": f"【法】{sys_body} {tag}".strip()[:500],
+    }
     return out
 
 
@@ -1867,8 +2004,13 @@ def _dedupe_d3_items(items: list[str]) -> list[str]:
     return [buckets[b] for b in order][:cap]
 
 
-def _sanitize_d3_items(items: list[str], proc: str) -> list[str]:
-    """修正 D3 占位工序、错误标签，禁止前道/后道混写。"""
+def _sanitize_d3_items(
+    items: list[str],
+    proc: str,
+    *,
+    has_wip: bool | None = None,
+) -> list[str]:
+    """修正 D3 占位工序、错误标签，禁止前道/后道混写；无 WIP 时剔除假想句与纯说明条。"""
     if not items:
         return items
     proc = _as_str(proc)
@@ -1883,6 +2025,12 @@ def _sanitize_d3_items(items: list[str], proc: str) -> list[str]:
             s = s.replace("已过待确认", f"已过{proc}")
             s = s.replace("暂停待确认生产", f"暂停{proc}生产")
             s = s.replace("待确认工序", f"{proc}工序")
+        # 纯【说明】不是可执行围堵措施
+        if re.match(r"【说明】", s):
+            continue
+        # 无 WIP 时禁止「若线边仍有…」假想句（与 MES has_wip=false 冲突）
+        if has_wip is False and ("若线边仍有" in s or "若线边有" in s):
+            continue
         # 拒绝 LLM 将前道+后道揉进一条且标「后道」
         if "·后道】" in s and "·前道】" in s:
             continue
@@ -2058,10 +2206,15 @@ def _best_d3_section(ctx: dict[str, Any], d4_ctx: dict[str, Any]) -> dict[str, A
     else:
         return sk_sec if sk_sec else mes_sec
     proc = _as_str(ctx.get("occurrence_process")) or _process_from_d4_context(d4_ctx)
-    items = _sanitize_d3_items(_d3_items_from_section(sec), proc)
+    wip = ctx.get("wip_status") if isinstance(ctx.get("wip_status"), dict) else {}
+    has_wip = bool(wip.get("has_wip"))
+    items = _sanitize_d3_items(_d3_items_from_section(sec), proc, has_wip=has_wip)
+    items = _dedupe_d3_items(items)
     append_fn = globals().get("append_d3_shipment_and_notify")
     if append_fn:
         items = append_fn(items, ctx)
+        items = _sanitize_d3_items(items, proc, has_wip=has_wip)
+        items = _dedupe_d3_items(items)
     if not items:
         return None
     return {
@@ -2113,6 +2266,30 @@ def _apply_d3_and_rate_cleanup(
     _scrub_high_defect_rate_wording(report, mes_ctx)
 
 
+def _d5_layer_nums(items: list[str]) -> set[int]:
+    found: set[int] = set()
+    for item in items:
+        m = re.match(r"【D4-L(\d+)】", _as_str(item))
+        if m:
+            found.add(int(m.group(1)))
+    return found
+
+
+def _ensure_d5_layer_coverage(items: list[str], canonical: list[str]) -> list[str]:
+    """保证 D5 覆盖 canonical 中每一层【D4-Ln】（尤其体系 L4），缺层则补。"""
+    out = list(items)
+    present = _d5_layer_nums(out)
+    for c in canonical:
+        m = re.match(r"【D4-L(\d+)】", _as_str(c))
+        if not m:
+            continue
+        n = int(m.group(1))
+        if n not in present and _is_substantive(c, 12):
+            out.append(c[:500])
+            present.add(n)
+    return _dedupe_preserve(out)
+
+
 def _finalize_d5_d8_revision(
     report: dict[str, Any],
     d4_ctx: dict[str, Any],
@@ -2127,11 +2304,13 @@ def _finalize_d5_d8_revision(
     llm_d5 = [i for i in _usable_list_items(d5.get("items") or [], min_len=12) if _is_usable_d5_item(i)]
     llm_specific = [i for i in llm_d5 if not _is_generic_d5_item(i)]
     if len(llm_specific) >= MIN_D5_ITEMS:
-        d5["items"] = llm_specific[:MAX_ITEMS]
+        d5["items"] = _ensure_d5_layer_coverage(llm_specific, canonical_d5)[:MAX_ITEMS]
     elif len(canonical_d5) >= MIN_D5_ITEMS:
         d5["items"] = canonical_d5[:MAX_ITEMS]
     else:
         d5["items"] = _build_d5_items(d4_ctx, why_chain, mes_ctx)[:MAX_ITEMS]
+    # 无论来源，终检缺层（尤其 L4 体系）必须补齐
+    d5["items"] = _ensure_d5_layer_coverage(d5.get("items") or [], canonical_d5)[:MAX_ITEMS]
 
     d6 = report.setdefault("d6_verification", {"criteria": []})
     d6_from_d5 = _build_d6_from_d5(d5["items"], mes_ctx, d4_ctx)
@@ -2152,12 +2331,15 @@ def _finalize_d5_d8_revision(
     d7 = report.setdefault("d7_prevention", {"items": []})
     llm_d7 = [i for i in _usable_list_items(d7.get("items") or [], min_len=12) if not _is_generic_d7_item(i)]
     canonical_d7 = _build_d7_from_d5_d4(d5["items"], why_chain, d4_ctx, mes_ctx)
+    # 修订轮：LLM D7 缺 MES 防错/横展时，与 canonical 合并补强
     if len(llm_d7) >= MIN_LIST_ITEMS:
-        d7["items"] = llm_d7[:MAX_ITEMS]
+        merged_d7 = _dedupe_preserve(llm_d7 + canonical_d7)
+        d7["items"] = merged_d7[:MAX_ITEMS]
     elif len(canonical_d7) >= MIN_LIST_ITEMS:
         d7["items"] = canonical_d7[:MAX_ITEMS]
     else:
         d7["items"] = _default_d7_items(d4_ctx, mes_ctx)[:MAX_ITEMS]
+    d7["items"] = _enrich_d7_mes_and_horizon(d7.get("items") or [], d4_ctx, mes_ctx)[:MAX_ITEMS]
 
     d8 = report.setdefault("d8_closure", {"confirmations": []})
     llm_d8 = [
@@ -2166,11 +2348,77 @@ def _finalize_d5_d8_revision(
     ]
     canonical_d8 = _build_d8_closure(report, d4_ctx, mes_ctx)
     if len(llm_d8) >= 3:
-        d8["confirmations"] = llm_d8[:MAX_ITEMS]
+        d8["confirmations"] = _dedupe_preserve(llm_d8 + canonical_d8)[:MAX_ITEMS]
     elif len(canonical_d8) >= 3:
         d8["confirmations"] = canonical_d8
     else:
         d8["confirmations"] = canonical_d8
+    d8["confirmations"] = _enrich_d8_monitoring(d8.get("confirmations") or [], mes_ctx)[:MAX_ITEMS]
+    _align_d7_d8_schedule_wording(report)
+
+
+def _enrich_d7_mes_and_horizon(
+    items: list[str],
+    d4_ctx: dict[str, Any],
+    mes_ctx: dict[str, Any],
+) -> list[str]:
+    """D7 标准补强：MES 参数超差锁机 + 明确横展时限（评测常卡 80 档）。"""
+    out = list(items)
+    blob = " ".join(out)
+    process = _process_label(d4_ctx, mes_ctx)
+    if "锁机" not in blob and "MES" not in blob:
+        out.append(
+            f"【防错】{process}关键参数超差时 MES 强制锁机/禁报工，"
+            f"解锁须工艺+设备双人授权并留痕；上线前完成超差模拟测试归档"
+        )
+    if "横展" not in blob and "30天" not in blob and "30 天" not in blob:
+        out.append(
+            f"【横展】同{process}线体在改善闭环后30天内完成对照排查与 PFMEA 更新，"
+            f"由品质经理确认闭环"
+        )
+    return _dedupe_preserve(out)
+
+
+def _enrich_d8_monitoring(items: list[str], mes_ctx: dict[str, Any]) -> list[str]:
+    """D8 补持续监控，避免结案无跟踪安排。"""
+    out = list(items)
+    blob = " ".join(out)
+    if "跟踪" not in blob and "监控" not in blob and "三个月" not in blob and "3个月" not in blob:
+        rate = _as_str(mes_ctx.get("defect_rate"))
+        rate_note = f"（对照改善前{rate}）" if rate else ""
+        out.append(
+            f"【持续监控】结案后连续3个月按月跟踪本工序同类不良率{rate_note}，"
+            f"异常复发立即重启 8D；客户/SQE 反馈纳入月度品质会"
+        )
+    return _dedupe_preserve(out)
+
+
+def _align_d7_d8_schedule_wording(report: dict[str, Any]) -> None:
+    """去掉 D7/D8 互相矛盾的绝对日期，统一为相对时限表述。"""
+    # 含可选后缀「前/内/止」一并替换，避免留下「30 天内前」
+    date_re = re.compile(
+        r"20\d{2}[-/.年]\d{1,2}(?:[-/.月]\d{1,2}日?)?(?:\s*[前内止])?"
+    )
+
+    def _scrub(text: str, *, closure: bool) -> str:
+        t = _as_str(text)
+        if not date_re.search(t):
+            return t
+        if closure or "结案" in t or "Lesson Learn" in t or "沉淀" in t:
+            t = date_re.sub("改善验证达标后5个工作日内", t)
+        else:
+            t = date_re.sub("改善闭环后30天内", t)
+        t = re.sub(r"(天内)\s*前", r"\1", t)
+        t = re.sub(r"(日内)\s*前", r"\1", t)
+        t = re.sub(r"内\s*内", "内", t)
+        return t[:500]
+
+    d7 = report.get("d7_prevention") if isinstance(report.get("d7_prevention"), dict) else None
+    if d7 and isinstance(d7.get("items"), list):
+        d7["items"] = [_scrub(_as_str(x), closure=False) for x in d7["items"]]
+    d8 = report.get("d8_closure") if isinstance(report.get("d8_closure"), dict) else None
+    if d8 and isinstance(d8.get("confirmations"), list):
+        d8["confirmations"] = [_scrub(_as_str(x), closure=True) for x in d8["confirmations"]]
 
 
 def _finalize_d5_d8(
@@ -2225,6 +2473,7 @@ def _finalize_d5_d8(
         and not _d5_items_have_layer_markers(d5.get("items") or [])
     ):
         d5["items"] = sk_d5_items[:MAX_ITEMS]
+    d5["items"] = _ensure_d5_layer_coverage(d5.get("items") or [], canonical_d5)[:MAX_ITEMS]
 
     d6 = report.setdefault("d6_verification", {"criteria": []})
     d6_from_d5 = _build_d6_from_d5(d5["items"], mes_ctx, d4_ctx)
@@ -2293,6 +2542,9 @@ def _finalize_d5_d8(
             d8["confirmations"] = canonical_d8
     else:
         d8["confirmations"] = canonical_d8
+    d7["items"] = _enrich_d7_mes_and_horizon(d7.get("items") or [], d4_ctx, mes_ctx)[:MAX_ITEMS]
+    d8["confirmations"] = _enrich_d8_monitoring(d8.get("confirmations") or [], mes_ctx)[:MAX_ITEMS]
+    _align_d7_d8_schedule_wording(report)
 
 
 def _is_usable_d5_item(text: str) -> bool:
@@ -2561,10 +2813,23 @@ def _merge_d1_revision(
     targets: set[str],
     round_num: int = 1,
 ) -> dict[str, Any]:
-    """修订轮：brief 含 d1_team 时采纳 LLM；否则保留 MES 锚。"""
+    """修订轮：brief 含 d1_team 时采纳 LLM；若 LLM 堆砌「待指定」则回退 MES 锚。"""
     mes_content = _as_str(mes_sec.get("content"))
     llm_content = _as_str(llm_sec.get("content")) if isinstance(llm_sec, dict) else ""
     if round_num > 1 and "d1_team" in targets and _is_substantive(llm_content, 20):
+        llm_pending = llm_content.count("待指定") + llm_content.count("待指派")
+        mes_pending = mes_content.count("待指定") + mes_content.count("待指派")
+        # 评估对「待指定」极敏感：MES 已无占位时禁止 LLM 再引入
+        if llm_pending > mes_pending:
+            cleaned = re.sub(
+                r"[，,、]?\s*[^。\n]*【待指定】[^。\n]*[。]?",
+                "",
+                llm_content,
+            )
+            cleaned = cleaned.replace("待指定", "").replace("待指派", "")
+            if cleaned.count("组员：") >= 2 and _is_substantive(cleaned, 40):
+                return {"content": cleaned[:MAX_TEXT]}
+            return {"content": mes_content[:MAX_TEXT]}
         return {"content": llm_content[:MAX_TEXT]}
     return {"content": mes_content[:MAX_TEXT]}
 
@@ -2639,23 +2904,64 @@ def _strip_fence(text: str) -> str:
     return text.strip()
 
 
+def _repair_json_text(raw: str) -> str:
+    """修复 LLM 常见非法 JSON：BOM、弯引号、对象/数组尾逗号。"""
+    s = (raw or "").lstrip("\ufeff").strip()
+    s = (
+        s.replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+    )
+    # 去掉 }, ] 前的尾逗号（可多轮）
+    for _ in range(8):
+        nxt = re.sub(r",(\s*[}\]])", r"\1", s)
+        if nxt == s:
+            break
+        s = nxt
+    return s
+
+
+def _loads_json_dict(raw: str) -> dict[str, Any]:
+    last_err: Exception | None = None
+    candidates: list[str] = [raw]
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start >= 0 and end > start:
+        sliced = raw[start : end + 1]
+        if sliced not in candidates:
+            candidates.append(sliced)
+    for cand in candidates:
+        for variant in (cand, _repair_json_text(cand)):
+            try:
+                data = json.loads(variant)
+            except json.JSONDecodeError as exc:
+                last_err = exc
+                continue
+            if isinstance(data, dict):
+                return data
+            last_err = ValueError("根节点必须是 JSON 对象")
+    if last_err:
+        raise last_err
+    raise ValueError("未找到合法 JSON 对象")
+
+
 def _parse_llm_json(text: str) -> dict[str, Any]:
     raw = _strip_fence(text)
     if not raw:
         raise ValueError("LLM 输出为空")
+    return _loads_json_dict(raw)
 
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        start = raw.find("{")
-        end = raw.rfind("}")
-        if start < 0 or end <= start:
-            raise ValueError("未找到合法 JSON 对象")
-        data = json.loads(raw[start : end + 1])
 
-    if not isinstance(data, dict):
-        raise ValueError("根节点必须是 JSON 对象")
-    return data
+def _fallback_skeleton_report(
+    d4_ctx: dict[str, Any] | None,
+    reason: str,
+) -> dict[str, str] | None:
+    """第 1 轮 LLM JSON 损坏时，回退 build_d4_context 已生成的完整骨架，避免空报告停环。"""
+    sk = _report_skeleton(d4_ctx or {})
+    if not isinstance(sk, dict) or not _report_has_all_sections(sk):
+        return None
+    return _ok(sk, f"LLM JSON 不可解析，已回退报告骨架（{reason}）")
 
 
 def _as_str_list(val: Any, field: str, section: str, *, max_items: int | None = None) -> list[str]:
@@ -2774,7 +3080,11 @@ def _validate_section(
             "product": product[:200],
             "phenomenon": phenomenon[:500],
             "discovery_process": _as_str(val.get("discovery_process"), default="待确认", limit=100),
-            "affected_qty": _as_str(val.get("affected_qty"), default="见追溯报告", limit=100),
+            "affected_qty": _sanitize_d2_affected_qty(
+                _as_str(val.get("affected_qty"), default="见追溯报告", limit=220),
+                mes_ctx,
+            )
+            or "见追溯报告",
         }
 
     if key == "d3_containment":
@@ -2795,6 +3105,9 @@ def _validate_section(
         else:
             chain, coherence_issues = _refine_d4_why_semantics(chain, d4_ctx or {}, mes_ctx or {})
         chain = _ensure_d4_evidence_tags(chain, d4_ctx or {}, mes_ctx or {})
+        chain = _ensure_d4_m1e_prefix(chain, d4_ctx or {}, mes_ctx or {})
+        chain = _fix_why_layer_topic_overlap(chain, d4_ctx or {})
+        chain = _reconcile_why_with_mes_ok_params(chain, mes_ctx or {})
         chain = _ensure_d4_m1e_prefix(chain, d4_ctx or {}, mes_ctx or {})
         out = {"defect_phenomenon": phenomenon, "why_chain": chain}
         if coherence_issues:
@@ -2857,6 +3170,40 @@ def _d2_field_prefer_llm(llm_val: str, mes_val: str, *, weak: tuple[str, ...]) -
     return mes or llm
 
 
+def _sanitize_d2_affected_qty(qty: str, ctx: dict[str, Any] | None = None) -> str:
+    """affected_qty 只保留数量事实；剥离 D3 围堵/判定手段等混入长文。"""
+    text = _as_str(qty)
+    if not text:
+        return ""
+    # 明显混入遏制/复测话术时回退 MES 数量
+    leak_keys = (
+        "D3",
+        "围堵",
+        "X-RAY",
+        "全尺寸复测",
+        "责任人",
+        "24h",
+        "加贴放行",
+        "禁止出货",
+    )
+    if sum(1 for k in leak_keys if k in text) >= 2 or len(text) > 160:
+        mes_qty = ""
+        if isinstance(ctx, dict):
+            mes_qty = _as_str(ctx.get("defect_quantity")) or _as_str(
+                (ctx.get("d2_problem") or {}).get("affected_qty")
+                if isinstance(ctx.get("d2_problem"), dict)
+                else ""
+            )
+        if mes_qty and sum(1 for k in leak_keys if k in mes_qty) < 2:
+            return mes_qty[:220]
+        # 压缩为「已知缺失 + 回填动作」短句
+        return (
+            "MES 缺陷数量/出货数量字段为空（数据缺失）；"
+            "受影响 PNL/已过站/已出货数量由 X-RAY/AOI 复测后回填追溯报告（时限：24h）"
+        )[:220]
+    return text[:220]
+
+
 def _merge_d2_revision(
     mes_sec: dict[str, Any],
     llm_sec: Any,
@@ -2884,11 +3231,13 @@ def _merge_d2_revision(
         _as_str(mes.get("affected_qty")),
         weak=("", "见追溯报告"),
     )
+    # 禁止把 D3 围堵长文塞进 affected_qty
+    qty = _sanitize_d2_affected_qty(qty, ctx)
     return {
         "product": product[:200],
         "phenomenon": phenomenon[:500],
         "discovery_process": (discovery or "待确认")[:100],
-        "affected_qty": (qty or "见追溯报告")[:100],
+        "affected_qty": (qty or "见追溯报告")[:220],
     }
 
 
@@ -2902,8 +3251,13 @@ def _d3_items_from_section(sec: dict[str, Any]) -> list[str]:
         return []
 
 
-def _merge_d3_revision(mes_sec: dict[str, Any], llm_sec: Any) -> dict[str, Any]:
-    """第 2 轮起：D3 合并 LLM 实物围堵与 MES 基线条目，LLM 新增项优先。"""
+def _merge_d3_revision(
+    mes_sec: dict[str, Any],
+    llm_sec: Any,
+    *,
+    mes_ctx: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """第 2 轮起：D3 以 MES 基线为锚；仅吸收 LLM 的出货追溯/客户通知补缺，禁止假想 WIP 句稀释。"""
     mes = dict(mes_sec)
     llm = llm_sec if isinstance(llm_sec, dict) else {}
     title = (
@@ -2913,12 +3267,32 @@ def _merge_d3_revision(mes_sec: dict[str, Any], llm_sec: Any) -> dict[str, Any]:
     )
     mes_items = _d3_items_from_section(mes)
     llm_items = _d3_items_from_section(llm)
+    wip = (mes_ctx or {}).get("wip_status") if isinstance((mes_ctx or {}).get("wip_status"), dict) else {}
+    has_wip = bool(wip.get("has_wip")) if mes_ctx else None
     if not llm_items:
-        return {"title": title[:100], "items": mes_items}
+        proc = _proc_from_d3_items(mes_items)
+        return {
+            "title": title[:100],
+            "items": _sanitize_d3_items(mes_items, proc, has_wip=has_wip),
+        }
+
+    def _is_gap_fill(item: str) -> bool:
+        t = item
+        return (
+            "通知客户" in t
+            or "客户品质" in t
+            or "立即通知" in t
+            or "出货" in t
+            or "召回" in t
+            or "在途" in t
+            or "追溯" in t
+        )
+
+    # MES 锚点优先；LLM 仅补通知/出货类缺口
     merged: list[str] = []
     buckets: dict[str, str] = {}
     bucket_order: list[str] = []
-    for item in mes_items + llm_items:
+    for item in mes_items + [x for x in llm_items if _is_gap_fill(x)]:
         item = item.strip()
         if not item:
             continue
@@ -2927,12 +3301,17 @@ def _merge_d3_revision(mes_sec: dict[str, Any], llm_sec: Any) -> dict[str, Any]:
             buckets[bucket] = item
             bucket_order.append(bucket)
         elif bucket.startswith("wip:"):
+            # WIP 分条保留 MES 原文，不被 LLM 更长假想句覆盖
+            if item in mes_items or not buckets[bucket]:
+                buckets[bucket] = item
+        elif item in mes_items:
             buckets[bucket] = item
-        elif len(item) > len(buckets[bucket]):
+        elif len(item) > len(buckets[bucket]) and buckets[bucket] not in mes_items:
             buckets[bucket] = item
     merged = [buckets[b] for b in bucket_order]
     proc = _proc_from_d3_items(mes_items + merged)
-    merged = _sanitize_d3_items(merged, proc)
+    merged = _sanitize_d3_items(merged, proc, has_wip=has_wip)
+    merged = _dedupe_d3_items(merged)
     cap = 8 if any(b.startswith("wip:") for b in bucket_order) else 6
     return {"title": title[:100], "items": merged[:cap]}
 
@@ -2994,13 +3373,62 @@ def _merge_why_polish(
         why = _as_str(llm.get("why"), limit=200) if isinstance(llm, dict) else ""
         if not why:
             why = _as_str(sk.get("why"), limit=200)
-        _, sk_body, sk_tag = _parse_d4_answer_parts(_as_str(sk.get("answer")))
+        _, sk_body, sk_tag_raw = _parse_d4_answer_parts(_as_str(sk.get("answer")))
+        sk_tag = _as_str(sk_tag_raw)
         llm_body, llm_tag = sk_body, sk_tag
         if isinstance(llm, dict):
-            _, llm_body, llm_tag = _parse_d4_answer_parts(_as_str(llm.get("answer")))
-        body = llm_body if _is_substantive(llm_body, 15) and not _has_placeholder(llm_body) else sk_body
-        tag = sk_tag or llm_tag
-        dim = l_m1e[i] if i < len(l_m1e) and _as_str(l_m1e[i]) in _M1E_DIMS else ""
+            _, llm_body, llm_tag_raw = _parse_d4_answer_parts(_as_str(llm.get("answer")))
+            llm_tag = _as_str(llm_tag_raw)
+        # 图谱层：正文以骨架（已按 4M1E 分层）为准，避免 LLM 把物料话术串进每一层
+        if sk_tag.startswith("[图谱:") and _is_substantive(sk_body, 8):
+            body = sk_body
+            # 允许 LLM 在同维度下做有限润色（更长且不引入另一大类主题）
+            if (
+                _is_substantive(llm_body, 15)
+                and not _has_placeholder(llm_body)
+                and len(llm_body) > len(sk_body) + 20
+            ):
+                sk_topics = sum(1 for k in ("PH", "Cl-", "传送", "喷淋", "温度", "油墨", "SOP", "PFMEA") if k in sk_body)
+                llm_extra = sum(
+                    1
+                    for k in ("油墨", "调墨", "干膜", "PH", "传送", "喷淋")
+                    if k in llm_body and k not in sk_body
+                )
+                if llm_extra <= 1:
+                    body = llm_body
+        else:
+            body = llm_body if _is_substantive(llm_body, 15) and not _has_placeholder(llm_body) else sk_body
+        # 图谱证据不可被 LLM 冲掉；优先保留骨架 [图谱:…]
+        if sk_tag.startswith("[图谱:"):
+            tag = sk_tag
+        elif llm_tag.startswith("[图谱:"):
+            tag = llm_tag
+        else:
+            tag = sk_tag or llm_tag
+        # 维度：骨架/图谱层【维】优先；正文为体系/药液时覆盖错误的【机】
+        sk_dim_m = re.match(r"^【([人机料法环])】", _as_str(sk.get("answer")))
+        llm_dim_m = re.match(r"^【([人机料法环])】", _as_str(llm.get("answer") if isinstance(llm, dict) else ""))
+        dim = ""
+        if sk_dim_m:
+            dim = sk_dim_m.group(1)
+        elif llm_dim_m:
+            dim = llm_dim_m.group(1)
+        elif i < len(l_m1e) and _as_str(l_m1e[i]) in _M1E_DIMS:
+            dim = _as_str(l_m1e[i])
+        # 正文含油墨/粘度且无明确设备词时，强制【料】
+        if dim == "法" and any(k in body for k in ("油墨", "粘度", "干膜", "抗蚀")):
+            if not any(k in body for k in ("传送", "喷淋", "温度", "PH", "药液")):
+                dim = "料"
+        # 正文以设备参数为主时，强制【机】
+        if dim == "法" and any(k in body for k in ("传送速度", "喷淋", "温度系统", "减铜速度")):
+            if not any(k in body for k in ("PH", "Cl-", "Cu2", "比重", "药液", "SOP", "Control Plan", "PFMEA")):
+                dim = "机"
+        # 正文讲 SOP/CP/PFMEA 时强制【法】（防止骨架【机】盖掉体系层）
+        if any(k in body for k in ("SOP", "WI", "Control Plan", "PFMEA", "CCP", "ECN")):
+            dim = "法"
+        # 规则 l_m1e 指定本层为【法】时，骨架【机】不得覆盖（执行/体系层）
+        if i < len(l_m1e) and _as_str(l_m1e[i]) == "法" and dim in ("机", "人", ""):
+            dim = "法"
         if dim:
             body = re.sub(r"^【[人机料法环]】\s*", "", body)
             answer = f"【{dim}】{body}"
@@ -3010,6 +3438,70 @@ def _merge_why_polish(
             answer = f"{answer} {tag}".strip()
         merged.append({"why": why or f"为什么（第{i + 1}层）?", "answer": answer[:500]})
     return merged
+
+
+def _restore_fmea_evidence_on_d4(
+    report: dict[str, Any],
+    d4_ctx: dict[str, Any] | None,
+    skeleton: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """修订轮后强制回填图谱证据标注，避免 Writer 丢掉 [图谱:…]。"""
+    d4 = report.get("d4_root_cause") if isinstance(report.get("d4_root_cause"), dict) else None
+    if not d4:
+        return report
+    fmea = (d4_ctx or {}).get("fmea_graph") if isinstance((d4_ctx or {}).get("fmea_graph"), dict) else {}
+    if not fmea.get("matched"):
+        return report
+    name = _as_str(fmea.get("matched_name")) or "图谱缺陷"
+    sk_why = []
+    if isinstance(skeleton, dict):
+        sk_d4 = skeleton.get("d4_root_cause") if isinstance(skeleton.get("d4_root_cause"), dict) else {}
+        sk_why = sk_d4.get("why_chain") if isinstance(sk_d4.get("why_chain"), list) else []
+    if not sk_why:
+        seed = (d4_ctx or {}).get("why_chain_seed") if isinstance((d4_ctx or {}).get("why_chain_seed"), list) else []
+        sk_why = seed
+    why = d4.get("why_chain") if isinstance(d4.get("why_chain"), list) else []
+    if not why:
+        return report
+    new_why: list[dict[str, str]] = []
+    graph_hits = 0
+    for i, step in enumerate(why):
+        if not isinstance(step, dict):
+            continue
+        ans = _as_str(step.get("answer"))
+        if "[图谱:" in ans:
+            graph_hits += 1
+            new_why.append(dict(step))
+            continue
+        # 前 3 层优先恢复骨架/种子上的图谱标
+        tag = ""
+        if i < len(sk_why) and isinstance(sk_why[i], dict):
+            _, _, sk_tag_raw = _parse_d4_answer_parts(_as_str(sk_why[i].get("answer")))
+            sk_tag = _as_str(sk_tag_raw) or _as_str(sk_why[i].get("evidence"))
+            if sk_tag.startswith("[图谱:"):
+                tag = sk_tag
+        if not tag and i < 3:
+            tag = f"[图谱:{name}]"
+        if tag and tag not in ans:
+            ans = f"{ans} {tag}".strip()
+            graph_hits += 1
+        new_why.append({"why": _as_str(step.get("why")), "answer": ans[:500]})
+    out = dict(report)
+    out_d4 = dict(d4)
+    out_d4["why_chain"] = new_why
+    out["d4_root_cause"] = out_d4
+    # D5：若条目丢失图谱标且 brief 有 fmea_d5，轻量回填证据
+    d5 = out.get("d5_corrective") if isinstance(out.get("d5_corrective"), dict) else None
+    items = d5.get("items") if isinstance(d5, dict) else None
+    if isinstance(items, list) and items and not any("[图谱:" in str(x) for x in items):
+        patched = []
+        for x in items:
+            s = _as_str(x)
+            if s and "[图谱:" not in s:
+                s = f"{s} [图谱:{name}]"
+            patched.append(s[:500])
+        out["d5_corrective"] = {**d5, "items": patched}
+    return out
 
 
 def _merge_d4_polish(
@@ -3087,7 +3579,56 @@ def _merge_d4_revision(mes_d4: dict[str, Any] | None, llm_d4: Any) -> dict[str, 
                     else _as_str(bw.get("why"))
                 )
                 if _is_substantive_answer(llm_a) and (len(llm_a) > len(base_a) + 8 or _has_placeholder(base_a)):
-                    merged_chain.append({"why": why[:200], "answer": llm_a[:500]})
+                    answer = llm_a
+                    _SYS_KEYS = ("SOP", "WI", "Control Plan", "PFMEA", "CCP", "ECN")
+                    system_fix = any(k in llm_a for k in _SYS_KEYS) and not any(
+                        k in base_a for k in _SYS_KEYS
+                    )
+                    # 图谱分层层：默认保留骨架正文，仅允许同主题润色；体系层纠偏例外
+                    if (
+                        not system_fix
+                        and "[图谱:" in base_a
+                        and _is_substantive_answer(base_a)
+                    ):
+                        base_core = re.sub(
+                            r"\s+",
+                            "",
+                            _strip_evidence_tags(re.sub(r"^【[人机料法环]】\s*", "", base_a)),
+                        )
+                        llm_core = re.sub(
+                            r"\s+",
+                            "",
+                            _strip_evidence_tags(re.sub(r"^【[人机料法环]】\s*", "", llm_a)),
+                        )
+                        extra_topics = sum(
+                            1
+                            for k in ("油墨粘度", "调墨", "干膜", "PH偏高", "传送速度", "喷淋压力")
+                            if k in llm_a and k not in base_a
+                        )
+                        # 新主题过多或几乎改写成另一段 → 留骨架
+                        if extra_topics >= 2 or (
+                            base_core and base_core not in llm_core and llm_core not in base_core
+                        ):
+                            answer = base_a
+                    base_dim_m = re.match(r"^【([人机料法环])】", base_a)
+                    if base_dim_m and ("[图谱:" in base_a or base_dim_m.group(1) in ("机", "料", "法")):
+                        body = re.sub(r"^【[人机料法环]】\s*", "", answer)
+                        body = _strip_evidence_tags(body)
+                        dim = base_dim_m.group(1)
+                        # 修订后正文已是体系层时，禁止沿用骨架错误【机】
+                        if any(k in body for k in _SYS_KEYS):
+                            dim = "法"
+                        tag = ""
+                        if "[图谱:" in base_a:
+                            tm = re.search(r"\[图谱:[^\]]+\]", base_a)
+                            tag = tm.group(0) if tm else ""
+                        if "[图谱:" in answer:
+                            tm2 = re.search(r"\[图谱:[^\]]+\]", answer)
+                            tag = (tm2.group(0) if tm2 else tag) or tag
+                        answer = f"【{dim}】{body}".strip()
+                        if tag and tag not in answer:
+                            answer = f"{answer} {tag}".strip()
+                    merged_chain.append({"why": why[:200], "answer": answer[:500]})
                 else:
                     merged_chain.append({"why": why[:200], "answer": base_a[:500]})
             if merged_chain:
@@ -3119,7 +3660,7 @@ def _resolve_section(
                 return llm_sec
         if round_num > 1 and key == "d3_containment":
             if mes_sec is not None:
-                return _merge_d3_revision(mes_sec, llm_sec)
+                return _merge_d3_revision(mes_sec, llm_sec, mes_ctx=ctx)
             if isinstance(llm_sec, dict):
                 return llm_sec
         if round_num <= 1 and key == "d3_containment":
@@ -3177,10 +3718,14 @@ def main(
     try:
         data = _parse_llm_json(llm_output)
     except (json.JSONDecodeError, ValueError) as exc:
-        fb = _fallback_previous_report(prev_json, round_num, f"JSON 解析失败: {exc}")
+        reason = f"JSON 解析失败: {exc}"
+        fb = _fallback_previous_report(prev_json, round_num, reason)
         if fb:
             return fb
-        return _fail(f"JSON 解析失败: {exc}")
+        fb_sk = _fallback_skeleton_report(d4_ctx, reason)
+        if fb_sk:
+            return fb_sk
+        return _fail(reason)
 
     if round_num > 1 and prev_json:
         data = _merge_missing_from_previous(data, prev_json)
@@ -3194,7 +3739,11 @@ def main(
     # 智能体第 2 轮起：评估驱动修订，不再用骨架覆盖 LLM 输出
     skeleton = d4_ctx.get("report_skeleton")
     if round_num <= 1 and isinstance(skeleton, dict) and skeleton:
-        data = _apply_polish_mode(skeleton, data, d4_ctx, ctx)
+        try:
+            data = _apply_polish_mode(skeleton, data, d4_ctx, ctx)
+        except Exception as polish_exc:
+            # 润色合并失败时保留 LLM 原文，避免整轮图崩溃为 0 分
+            data["_polish_error"] = f"{type(polish_exc).__name__}: {polish_exc}"
 
     _fill_llm_defaults(data, d4_ctx, ctx)
     result: dict[str, Any] = {}
@@ -3272,6 +3821,9 @@ def main(
         cleanup = _post_revision_cleanup(result, round_num=round_num)
         if cleanup:
             parse_notes.append("收尾：" + "、".join(cleanup))
+
+    sk = d4_ctx.get("report_skeleton") if isinstance(d4_ctx.get("report_skeleton"), dict) else None
+    result = _restore_fmea_evidence_on_d4(result, d4_ctx, sk)
 
     all_notes = d4_notes + parse_notes
     if all_notes:

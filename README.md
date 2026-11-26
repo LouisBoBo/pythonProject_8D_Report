@@ -1,9 +1,12 @@
 # PCB 品质 8D 报告生成系统
 
-基于 **Vue3 + Dify Workflow + MES SQL + FastAPI（薄中台）** 的 PCB 品质 8D 报告自动生成与编辑系统。
+基于 **Vue3 + FastAPI + LangGraph/DeepAgents（默认）/ Dify（可回退）+ MES** 的 PCB 品质 8D 报告自动生成与编辑系统。
 
 **项目总体方案（领导汇报）：** [`docs/项目总方案.md`](docs/项目总方案.md)  
 **技术落地细则（研发）：** [`docs/技术落地方案.md`](docs/技术落地方案.md)  
+**LangGraph 编排：** [`docs/AGENT_8D_LANGGRAPH.md`](docs/AGENT_8D_LANGGRAPH.md)  
+**缺陷知识图谱：** [`docs/FMEA_GRAPH_对接.md`](docs/FMEA_GRAPH_对接.md)（http://175.178.238.31/）  
+**zr 数据库对接：** [`docs/ZR_DB_对接.md`](docs/ZR_DB_对接.md)（测试/生产对齐 `pythonProject_zr_aicoding`）  
 **8D 定稿规范（D4–D8）：** [`docs/8D定稿规范.md`](docs/8D定稿规范.md)  
 **批量测试用例（MES 真实料号）：** [`docs/8D批量测试用例.md`](docs/8D批量测试用例.md)  
 **一期复盘（2026-06-25）：** [`docs/PHASE1_复盘总结.md`](docs/PHASE1_复盘总结.md)  
@@ -14,12 +17,12 @@
 
 ```
 用户输入料号+异常说明
-    → Dify Loop：
-        compose_mes_sql → SQL插件 → assemble → parse_data_bundle（D1/D2/D3）
-        → build_d4_context（规则库 + report_skeleton）
-        → [R1 润色 / R2 修订] LLM → parse_8d_json（定稿）
-        → LLM 专业评估 → prepare_revision_brief（不合格则修订）
+    → LangGraph（默认，8D_ENGINE=langgraph）：
+        mes_adapter → parse_data_bundle（D1/D2/D3）→ build_d4_context
+        → Loop[ compose → DeepAgent Writer → parse_8d_json
+                 → DeepAgent Evaluator → prepare_revision → Assign 状态 ]
         → finalize（仅合格输出 report_json）
+    → 或 Dify Loop（8D_ENGINE=dify 回退）
     → FastAPI 存报告 / Web 编辑 / Word 导出
 ```
 
@@ -94,7 +97,26 @@ npm run dev
 
 见 [`dify/README.md`](dify/README.md)。
 
-### 5. 生产部署
+### 5. 生产部署（与品质分析同机）
+
+**端口约定（勿抢 80/443 / 品质 18765·18780）：**
+
+| 用途 | 地址 |
+|------|------|
+| 8D API | `127.0.0.1:18801` |
+| 8D Nginx（可选） | `:18880` |
+
+推荐 systemd（与品质系统一致）：
+
+```bash
+sudo bash deploy/install.sh /opt/pcb-8d
+# 编辑 /opt/pcb-8d/.env 后
+sudo systemctl restart pcb-8d
+```
+
+完整步骤与检查清单：[`deploy/DEPLOY.md`](deploy/DEPLOY.md) · [`deploy/SAFE_DEPLOY_CHECKLIST.md`](deploy/SAFE_DEPLOY_CHECKLIST.md)
+
+Docker（可选，仅绑环回专用口）：
 
 ```bash
 export POSTGRES_PASSWORD='强密码'

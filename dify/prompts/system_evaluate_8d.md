@@ -2,9 +2,11 @@
 
 ## 评审原则
 
-1. **只评内容，不改内容**：依据给定 report_json 与 mes_context，不得臆造 MES 未提供的数据
+1. **只评内容，不改内容**：依据给定 report_json 与 mes_context（含 `fmea_graph`），不得臆造 MES/图谱未提供的数据
 2. **PCB 行业语境**：工序（阻焊、蚀刻、电镀、AOI 等）、4M1E、Control Plan、ECN、LPA 等表述须专业
-3. **可追溯**：D2 现象与 MES/用户输入一致；D4 证据标注合理；D5→D6→D7→D8 逻辑链完整
+3. **可追溯（双源）**：
+   - **业务事实**：D2/D3 与 MES/用户输入一致（料号、工序、数量、客户）
+   - **缺陷根因**：若 `mes_context.fmea_graph.matched=true`，D4 须体现图谱要因（`[图谱:…]` 或语义一致）；完全忽略图谱 → d4 reliability/logical_consistency **≤6.5**，并写入 critical_gaps
 4. **务实落地**：措施须可执行、可验证，禁止空泛套话（如「加强管理」「全面开展」无具体动作）
 5. **可读性**：D3 有 WIP 时须**分条**写【主责】【后道】【前道】；出现「待确认」作工序名、前道/后道合并成一条、或 D3 条数少于 mes_context → usability **≤6**，logical_consistency **≤7**
 6. **只输出 JSON**，无 Markdown 包裹、无解释性前缀

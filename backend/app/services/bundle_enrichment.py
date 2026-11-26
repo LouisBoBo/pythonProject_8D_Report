@@ -1,11 +1,12 @@
-"""为 MES data-bundle / d4-context 附加一期结构化相似案例。"""
+"""为 MES data-bundle / d4-context 附加一期结构化相似案例 + FMEA 图谱。"""
 
 from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.schemas.mes import MesPartDataBundle
+from app.schemas.mes import MesPartDataBundle, MesSimilarCase
 from app.services.case_library_service import search_similar_cases
+from app.services.fmea_graph_client import get_fmea_graph_client
 
 
 def attach_similar_cases(
@@ -30,7 +31,26 @@ def attach_similar_cases(
         mes_historical=bundle.historical_complaints,
         limit=limit,
     )
-    bundle.similar_cases = cases
+    # FMEA 知识图谱（可与案例库并存）
+    try:
+        client = get_fmea_graph_client()
+        if client.enabled and bundle.abnormal_reason:
+            hit = client.resolve(bundle.abnormal_reason)
+            kg_case = client.to_similar_case(hit)
+            if kg_case:
+                try:
+                    cases = [MesSimilarCase.model_validate(kg_case)] + list(cases or [])
+                except Exception:
+                    # schema 字段不完全匹配时仍保留原 cases
+                    pass
+                if "fmea_graph" not in bundle.data_sources:
+                    bundle.data_sources.append("fmea_graph")
+    except Exception:
+        pass
+
+    bundle.similar_cases = cases[: max(limit, 5)]
     if cases and "case_library" not in bundle.data_sources:
-        bundle.data_sources.append("case_library")
+        # 仅当存在非图谱案例时标记 case_library；图谱单独有 fmea_graph
+        if any(getattr(c, "source", "") != "fmea_graph" for c in cases):
+            bundle.data_sources.append("case_library")
     return bundle

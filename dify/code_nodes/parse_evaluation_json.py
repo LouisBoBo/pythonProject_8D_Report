@@ -59,6 +59,22 @@ CROSS_CUTTING_KEYS: tuple[str, ...] = (
 )
 
 
+def _repair_json_text(raw: str) -> str:
+    s = (raw or "").lstrip("\ufeff").strip()
+    s = (
+        s.replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+    )
+    for _ in range(8):
+        nxt = re.sub(r",(\s*[}\]])", r"\1", s)
+        if nxt == s:
+            break
+        s = nxt
+    return s
+
+
 def _extract_json(text: str) -> dict[str, Any]:
     raw = (text or "").strip()
     if not raw:
@@ -70,7 +86,20 @@ def _extract_json(text: str) -> dict[str, Any]:
     end = raw.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("未找到 JSON 对象")
-    return json.loads(raw[start : end + 1])
+    chunk = raw[start : end + 1]
+    last_err: Exception | None = None
+    for variant in (chunk, _repair_json_text(chunk)):
+        try:
+            data = json.loads(variant)
+        except json.JSONDecodeError as exc:
+            last_err = exc
+            continue
+        if isinstance(data, dict):
+            return data
+        last_err = ValueError("根节点必须是 JSON 对象")
+    if last_err:
+        raise last_err
+    raise ValueError("未找到 JSON 对象")
 
 
 def _clamp_score(value: Any) -> float:

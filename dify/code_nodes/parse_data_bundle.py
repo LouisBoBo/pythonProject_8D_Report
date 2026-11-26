@@ -300,7 +300,10 @@ def _format_d1_content(team: dict) -> str:
     leader_name = _g(leader, "name")
     leader_title = _g(leader, "title", default="品质经理")
     if leader_name and leader_name not in ("待确认",):
-        lines.append(f"组长：{leader_name} {leader_title}")
+        if leader_name == leader_title or leader_title in leader_name:
+            lines.append(f"组长：{leader_name}")
+        else:
+            lines.append(f"组长：{leader_name}（{leader_title}）")
     elif leader_name == "（待指派）":
         lines.append(f"组长：（待指派） {leader_title}")
 
@@ -621,6 +624,50 @@ def rebuild_d2_d3_sections(ctx: dict, part_no: str, abnormal_reason: str) -> dic
 _build_d3_containment = build_d3_containment
 
 
+def _resolve_discovery_process(ctx: dict) -> str:
+    """发现途径：优先检验类型/客诉描述，禁止用发生工序冒充发现途径。"""
+    for key in ("discovery_process", "inspection_type", "find_process"):
+        v = _g(ctx, key)
+        if v and v not in ("待确认", "相关"):
+            # 发生工序名不能当发现途径
+            occ = _g(ctx, "occurrence_process") or _g(ctx, "process")
+            if occ and v == occ:
+                continue
+            return v
+    desc = _g(ctx, "problem_desc") or _g(ctx, "abnormal_reason") or ""
+    for label, keys in (
+        ("客户来料检验", ("客户来料", "来料检验", "IQC", "客诉")),
+        ("FQC最终检验", ("FQC", "最终检验", "出货检验")),
+        ("AOI/X-RAY工序检验", ("AOI", "X-RAY", "XRAY")),
+        ("IPQC巡检", ("IPQC", "巡检")),
+    ):
+        if any(k in desc for k in keys):
+            return label
+    return "待确认"
+
+
+def _format_affected_qty(ctx: dict) -> str:
+    """affected_qty 标准短句：不良数 + 出货/批次/不良率（缺字段显式标注）。"""
+    parts: list[str] = []
+    qty = _g(ctx, "defect_quantity")
+    ship = _g(ctx, "shipment_quantity")
+    rate = _g(ctx, "defect_rate")
+    lot = _g(ctx, "occurrence_lot") or _g(ctx, "lot_no")
+    if qty:
+        parts.append(f"不良{qty}PNL")
+    else:
+        parts.append("不良PNL数：MES未登记（待复测回填）")
+    if ship:
+        parts.append(f"出货{ship}PNL")
+    else:
+        parts.append("出货数：MES未登记")
+    if lot:
+        parts.append(f"批次{lot}")
+    if rate:
+        parts.append(f"不良率{rate if str(rate).endswith('%') else str(rate)+'%'}")
+    return "；".join(parts) if parts else "见追溯报告"
+
+
 def _apply_d1_d2_d3(ctx: dict, part_no: str, abnormal_reason: str) -> tuple[dict, str, list[str]]:
     """映射 D1/D2/D3，返回 (mes_context, problem_summary, warnings)。"""
     warnings: list[str] = []
@@ -646,13 +693,21 @@ def _apply_d1_d2_d3(ctx: dict, part_no: str, abnormal_reason: str) -> tuple[dict
     apply_process_resolution(ctx, abnormal_reason)
 
     problem_summary = _build_problem_summary(part_no, abnormal_reason, ctx)
-    has_mes = bool(_g(ctx, "defect_rate") or _is_real_mes_desc(_g(ctx, "problem_desc"), abnormal_reason))
+    # zr 客诉常无不良率；有客诉号/客户/历史案例即视为真实 MES，避免误报「未检测到」
+    has_mes = bool(
+        _g(ctx, "defect_rate")
+        or _g(ctx, "c8d_number")
+        or _g(ctx, "customer_name")
+        or _g(ctx, "complaint_id")
+        or (isinstance(ctx.get("historical_cases"), list) and bool(ctx.get("historical_cases")))
+        or _is_real_mes_desc(_g(ctx, "problem_desc"), abnormal_reason)
+    )
 
     ctx["d2_problem"] = {
         "product": f"料号：{part_no}",
         "phenomenon": problem_summary,
-        "discovery_process": _g(ctx, "occurrence_process") or "待确认",
-        "affected_qty": _g(ctx, "defect_quantity") or "见追溯报告",
+        "discovery_process": _resolve_discovery_process(ctx),
+        "affected_qty": _format_affected_qty(ctx),
     }
     ctx["d3_containment"] = _build_d3_containment(ctx, part_no)
     patch_d2_d3_with_process(ctx, part_no, abnormal_reason)

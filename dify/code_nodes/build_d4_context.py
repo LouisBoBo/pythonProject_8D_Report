@@ -499,7 +499,12 @@ def _build_case_reference_hint(similar_cases: Any, abnormal: str) -> str:
         phen = _g(case.get("phenomenon"))[:50]
         root = _g(case.get("root_cause_summary"))
         fix = _g(case.get("corrective_summary"))
-        tag = "MES客诉" if source == "mes" else "历史8D"
+        if source == "mes":
+            tag = "MES客诉"
+        elif source == "fmea_graph":
+            tag = "FMEA图谱"
+        else:
+            tag = "历史8D"
         chunk = f"[{tag}]{ref}（{proc or '工序待确认'}：{phen}）"
         if root:
             chunk += f" 根因参考：{root[:60]}"
@@ -511,23 +516,273 @@ def _build_case_reference_hint(similar_cases: Any, abnormal: str) -> str:
 
 
 def _merge_case_into_why_seed(why_seed: list[dict], similar_cases: list[dict]) -> list[dict]:
-    """若历史 8D 含 D4 摘要，追加一条带 evidence 的 Why 参考。"""
+    """若历史 8D / FMEA 图谱含根因摘要，追加一条带 evidence 的 Why 参考。"""
     for case in similar_cases:
-        if _g(case.get("source")) != "report":
+        source = _g(case.get("source"))
+        if source not in ("report", "fmea_graph"):
             continue
         root = _g(case.get("root_cause_summary"))
         if not root:
             continue
-        ref = _g(case.get("ref_id")) or "历史8D"
+        ref = _g(case.get("ref_id")) or ("FMEA图谱" if source == "fmea_graph" else "历史8D")
+        evidence = f"[图谱:{ref}]" if source == "fmea_graph" else f"[案例:{ref}]"
         why_seed.append(
             {
-                "why": f"历史上类似问题（{ref}）的根因是什么？",
+                "why": f"知识库/历史上类似问题（{ref}）的根因是什么？",
                 "answer": root,
-                "evidence": f"[案例:{ref}]",
+                "evidence": evidence,
             }
         )
         break
     return why_seed[:5]
+
+
+_FMEA_CAT_TO_DIM: dict[str, str] = {
+    "方法": "法",
+    "法": "法",
+    "设备": "机",
+    "机": "机",
+    "材料": "料",
+    "料": "料",
+    "人员": "人",
+    "人": "人",
+    "环境": "环",
+    "环": "环",
+}
+
+
+# 仅作 category 缺失时的兜底；优先使用图谱 category → 4M1E
+_FMEA_MACHINE_KW = ("温度", "喷淋", "压力", "传送", "减铜", "喷嘴", "速度", "设备", "主轴", "夹头", "钉床")
+_FMEA_METHOD_KW = ("PH", "Cl", "Cu", "比重", "药液", "离子", "SOP", "点检", "窗口", "标准")
+_FMEA_MATERIAL_KW = ("油墨", "粘度", "干膜", "抗蚀", "膜", "PP", "铜箔", "板材", "辅料", "批次")
+
+
+def _normalize_fmea_cause_text(cause: str) -> str:
+    """图谱残缺字段（如「主轴-偏大」）写成可读工程表述，避免流入正式报告。"""
+    t = _g(cause)
+    if not t:
+        return t
+    # 常见「部件-偏大/偏小/异常」残缺写法
+    t = re.sub(r"主轴\s*[-—_]?\s*偏大", "主轴偏摆（跳动）量偏大", t)
+    t = re.sub(r"主轴\s*[-—_]?\s*偏小", "主轴偏摆（跳动）量偏小", t)
+    t = re.sub(r"钻咀\s*[-—_]?\s*异常", "钻咀质量异常", t)
+    t = re.sub(r"^\s*([^\s]{1,12})\s*[-—_]\s*(偏大|偏小|过高|过低|异常)\s*$", r"\1\2", t)
+    return t
+
+
+def _partition_fmea_causes(roots: list) -> tuple[list[str], list[str], list[str]]:
+    """将图谱要因按 4M1E 分组：优先 category，其次关键词；输出 (机, 法, 料)。"""
+    machine: list[str] = []
+    method: list[str] = []
+    material: list[str] = []
+    if not isinstance(roots, list):
+        return machine, method, material
+
+    def _add(bucket: list[str], cause: str) -> None:
+        if cause and cause not in bucket:
+            bucket.append(cause)
+
+    for item in roots:
+        if not isinstance(item, dict):
+            continue
+        cause = _normalize_fmea_cause_text(_g(item.get("cause")))
+        if not cause:
+            continue
+        cat = _g(item.get("category"))
+        dim = _FMEA_CAT_TO_DIM.get(cat, "")
+        # 图谱常把设备/物料参数也标成「方法」：用正文信号校正（通用 4M1E，非某缺陷特判）
+        if any(k in cause for k in _FMEA_MATERIAL_KW):
+            dim = "料"
+        elif any(k in cause for k in _FMEA_MACHINE_KW):
+            dim = "机"
+        elif not dim:
+            dim = "法" if any(k in cause for k in _FMEA_METHOD_KW) else "法"
+        if dim == "料":
+            _add(material, cause)
+        elif dim == "机":
+            _add(machine, cause)
+        else:
+            # 人/环/法 统一纳入过程方法层
+            _add(method, cause)
+    return machine, method, material
+
+
+def _mes_ok_param_tokens(batch_trace: dict | None) -> set[str]:
+    """MES 实测 result=OK/合格 的参数主题词，用于过滤与实测矛盾的图谱要因。"""
+    tokens: set[str] = set()
+    if not isinstance(batch_trace, dict):
+        return tokens
+    for p in batch_trace.get("ws_params_at_occurrence") or []:
+        if not isinstance(p, dict):
+            continue
+        result = _g(p.get("result")).upper()
+        if result not in ("OK", "PASS", "合格", "PASSED"):
+            continue
+        name = _g(p.get("param_name"))
+        for kw in ("温度", "PH", "喷淋", "传送", "减铜", "CCD", "主轴", "涨缩", "夹具", "钻咀", "压力", "速度"):
+            if kw in name:
+                tokens.add(kw)
+    return tokens
+
+
+def _filter_causes_contradicting_mes(causes: list[str], ok_tokens: set[str]) -> list[str]:
+    """剔除与 MES 合格实测明显矛盾的图谱要因（保留其它要因）。"""
+    if not ok_tokens or not causes:
+        return causes
+    kept: list[str] = []
+    for c in causes:
+        hit = [t for t in ok_tokens if t in c]
+        # 「温度系统失控」vs 温度实测 OK → 剔除；多主题夹带时仅当主冲突词命中也剔
+        if hit and any(t in c for t in hit):
+            # 若句子还有其它独立设备主题，去掉冲突片段较难，整条剔除更稳
+            continue
+        kept.append(c)
+    return kept or causes  # 全被滤空时回退，避免 L2 空洞
+
+
+def _inject_fmea_graph_roots(
+    why_seed: list[dict],
+    fmea_graph: dict,
+    *,
+    process: str,
+    batch_trace: dict | None = None,
+) -> list[dict]:
+    """缺陷根因以 FMEA 知识图谱为权威：按标准 5Why 分层注入（与具体缺陷文案解耦）。"""
+    if not isinstance(fmea_graph, dict) or not fmea_graph.get("matched"):
+        return why_seed
+    try:
+        score = float(fmea_graph.get("score") or 0)
+    except (TypeError, ValueError):
+        score = 0.0
+    if score < 0.65:
+        return why_seed
+
+    name = _g(fmea_graph.get("matched_name")) or "图谱缺陷"
+    roots = fmea_graph.get("root_causes") if isinstance(fmea_graph.get("root_causes"), list) else []
+    machine, method, material = _partition_fmea_causes(roots)
+    ok_tokens = _mes_ok_param_tokens(batch_trace)
+    if ok_tokens:
+        machine = _filter_causes_contradicting_mes(machine, ok_tokens)
+        method = _filter_causes_contradicting_mes(method, ok_tokens)
+        material = _filter_causes_contradicting_mes(material, ok_tokens)
+    proc = process or "相关"
+    rest = [s for s in why_seed if isinstance(s, dict) and s.get("source") != "fmea_graph"]
+
+    def _kg_step(dim: str, causes: list[str], why: str) -> dict:
+        body = "、".join(causes[:5])
+        return {
+            "why": why[:200],
+            "answer": f"【{dim}】{body}",
+            "evidence": f"[图谱:{name}]",
+            "source": "fmea_graph",
+        }
+
+    kg_steps: list[dict] = [
+        {
+            "why": f"为什么在{proc}工序出现「{name}」类不良？（L1·【机】）",
+            "answer": f"【机】{name}直接导致本工序不良现象发生",
+            "evidence": f"[图谱:{name}]",
+            "source": "fmea_graph",
+        }
+    ]
+    if machine:
+        kg_steps.append(
+            _kg_step("机", machine, f"为什么{proc}设备/工艺参数会导致{name}？（L2·【机】）")
+        )
+    if method:
+        kg_steps.append(
+            _kg_step("法", method, f"为什么{proc}过程方法/控制条件会偏离窗口导致{name}？（L3·【法】）")
+        )
+    elif machine:
+        # 仅有设备要因时，用规则 L3（执行/点检）占位，避免 L2 设备直接跳到 L4 体系
+        rule_l3 = ""
+        for s in rest:
+            ans = _g(s.get("answer"))
+            why_s = _g(s.get("why"))
+            if any(k in f"{why_s} {ans}" for k in ("L3", "执行", "点检", "SOP", "WI")):
+                if "PFMEA" not in ans or "SOP" in ans or "点检" in ans:
+                    rule_l3 = ans
+                    break
+        if not rule_l3:
+            rule_l3 = (
+                f"{proc}开班点检/首件确认未按 SOP 拦截关键参数偏离，"
+                f"当班未能阻止{name}流出"
+            )
+        body = re.sub(r"^【[人机料法环]】\s*", "", rule_l3)
+        kg_steps.append(
+            {
+                "why": f"为什么{proc}点检/执行层未能拦截{name}？（L3·【法】）",
+                "answer": f"【法】{body}",
+                "evidence": f"[图谱:{name}]",
+                "source": "fmea_graph",
+            }
+        )
+    if material:
+        kg_steps.append(
+            _kg_step("料", material, f"为什么物料/辅料条件会放大{name}？（L4·【料】）")
+        )
+    elif machine or method:
+        # 无物料要因：用规则库体系层补 L4（通用，不写死某缺陷物料）
+        rule_l4 = ""
+        for s in rest:
+            ans = _g(s.get("answer"))
+            if "PFMEA" in ans or "Control Plan" in ans or "CCP" in ans or "ECN" in ans:
+                rule_l4 = ans
+                break
+        if not rule_l4:
+            for s in rest:
+                ans = _g(s.get("answer"))
+                if "SOP" in ans:
+                    rule_l4 = ans
+                    break
+        if not rule_l4 and rest:
+            rule_l4 = _g(rest[-1].get("answer"))
+        if not rule_l4:
+            rule_l4 = (
+                f"{proc}相关 SOP/Control Plan/PFMEA 对关键参数窗口与变更验证不足，"
+                f"开班点检未能拦截{name}"
+            )
+        body = re.sub(r"^【[人机料法环]】\s*", "", rule_l4)
+        kg_steps.append(
+            {
+                "why": f"为什么体系层未能防止{name}复发？（L4·【法】）",
+                "answer": f"【法】{body}",
+                "evidence": f"[图谱:{name}]",
+                "source": "fmea_graph",
+            }
+        )
+
+    if len(kg_steps) <= 1 and not (machine or method or material):
+        return why_seed
+
+    return (kg_steps + rest)[:6]
+
+
+def _fmea_countermeasure_items(fmea_graph: dict) -> list[str]:
+    """将图谱对策转为 D5 条目（可执行、带图谱证据）。"""
+    if not isinstance(fmea_graph, dict) or not fmea_graph.get("matched"):
+        return []
+    name = _g(fmea_graph.get("matched_name")) or "图谱缺陷"
+    measures = fmea_graph.get("countermeasures") if isinstance(fmea_graph.get("countermeasures"), list) else []
+    items: list[str] = []
+    for i, m in enumerate(measures[:4]):
+        if not isinstance(m, dict):
+            continue
+        measure = _g(m.get("measure"))
+        if not measure:
+            continue
+        standard = _g(m.get("standard"))
+        text = f"【D4-L{i + 1}】{measure}"
+        if standard:
+            text += f"；标准/频次：{standard}"
+        text += f" [图谱:{name}]"
+        items.append(text[:500])
+    directs = fmea_graph.get("direct_solutions") if isinstance(fmea_graph.get("direct_solutions"), list) else []
+    for d in directs[:2]:
+        t = _g(d)
+        if t and not any(t in x for x in items):
+            items.append(f"【图谱直达】{t} [图谱:{name}]"[:500])
+    return items[:5]
 
 
 def _pending_item_key(text: str) -> str:
@@ -699,15 +954,19 @@ def build_d4_brief(mes_context: dict[str, Any], rules_payload: Any = None) -> di
     why_seed = _build_why_seed(seed_rules, default_rule, process, abnormal)
     why_seed = _extend_why_seed(why_seed, process, four_m1e)
     similar_cases = _normalize_similar_cases(ctx.get("similar_cases"))
+    fmea_graph = ctx.get("fmea_graph") if isinstance(ctx.get("fmea_graph"), dict) else {}
+    batch_trace = ctx.get("batch_trace") if isinstance(ctx.get("batch_trace"), dict) else {}
+    # 缺陷根因：知识图谱优先；与 MES 合格实测矛盾的要因剔除
+    why_seed = _inject_fmea_graph_roots(
+        why_seed, fmea_graph, process=process, batch_trace=batch_trace
+    )
     why_seed = _merge_case_into_why_seed(why_seed, similar_cases)
     case_reference_hint = _build_case_reference_hint(similar_cases, abnormal)
     historical_hint = case_reference_hint or _build_historical_hint(ctx, abnormal)
     pending = _build_pending_verification(ctx, process, four_m1e)
     matched_rule = _build_matched_rule_pack(primary_rule or (rules[0] if rules else None), process, abnormal)
-    mes_batch_evidence = summarize_batch_trace(
-        ctx.get("batch_trace") if isinstance(ctx.get("batch_trace"), dict) else {},
-        abnormal,
-    )
+    mes_batch_evidence = summarize_batch_trace(batch_trace, abnormal)
+    fmea_d5_items = _fmea_countermeasure_items(fmea_graph)
 
     sources = list(ctx.get("data_sources") or [])
     if isinstance(sources, list):
@@ -715,6 +974,8 @@ def build_d4_brief(mes_context: dict[str, Any], rules_payload: Any = None) -> di
     sources.append(f"build_d4_context.rules:{rules_version}")
     if similar_cases:
         sources.append("case_library:structured")
+    if fmea_graph.get("matched"):
+        sources.append("fmea_graph:primary_root_cause")
 
     phenomenon = _build_defect_phenomenon(part_no, abnormal, process, ctx)
     return {
@@ -725,6 +986,20 @@ def build_d4_brief(mes_context: dict[str, Any], rules_payload: Any = None) -> di
         "historical_hint": historical_hint,
         "similar_cases": similar_cases,
         "case_reference_hint": case_reference_hint,
+        "fmea_graph": {
+            "matched": bool(fmea_graph.get("matched")),
+            "matched_name": _g(fmea_graph.get("matched_name")),
+            "score": fmea_graph.get("score"),
+            "processes": fmea_graph.get("processes") or [],
+            "root_causes": fmea_graph.get("root_causes") or [],
+            "countermeasures": fmea_graph.get("countermeasures") or [],
+            "portal": _g(fmea_graph.get("portal")),
+            "primary_for_d4": bool(fmea_graph.get("matched"))
+            and float(fmea_graph.get("score") or 0) >= 0.65,
+        }
+        if fmea_graph
+        else {},
+        "fmea_d5_items": fmea_d5_items,
         "four_m1e": four_m1e,
         "why_chain_seed": why_seed,
         "analysis_anchors": _build_analysis_anchors(four_m1e, abnormal, process, why_seed),
@@ -785,20 +1060,40 @@ def build_report_skeleton(mes_context: dict[str, Any], brief: dict[str, Any]) ->
         mes_evidence = summarize_batch_trace(batch_trace, abnormal)
     ipqc_l3_tag = mes_ipqc_l3_tag(batch_trace, abnormal)
 
+    fmea_pack = brief.get("fmea_graph") if isinstance(brief.get("fmea_graph"), dict) else {}
+    fmea_primary = bool(fmea_pack.get("primary_for_d4") or fmea_pack.get("matched"))
+    fmea_name = _g(fmea_pack.get("matched_name")) or "图谱缺陷"
+
     why_chain: list[dict[str, str]] = []
     for i in range(4):
         lk = f"l{i + 1}"
-        body = _g(semantics.get(lk))
-        if not body and i < len(why_seed) and isinstance(why_seed[i], dict):
-            body = _g(why_seed[i].get("answer"))
+        seed_i = why_seed[i] if i < len(why_seed) and isinstance(why_seed[i], dict) else {}
+        body = _g(seed_i.get("answer")) if seed_i else ""
+        # 图谱命中时 L1–L4 优先 why_seed（含温度/喷淋等优选要因），勿被规则 layer_semantics 覆盖
+        seed_is_kg = _g(seed_i.get("source")) == "fmea_graph" or _g(seed_i.get("evidence")).startswith(
+            "[图谱:"
+        )
         if not body:
-            body = f"待结合{process or '该'}工序与 MES 数据进一步分析根因机理"
+            body = _g(semantics.get(lk))
+        if not body:
+            body = f"待结合{process or '该'}工序与 MES/图谱数据进一步分析根因机理"
+        # 去掉 answer 里已带的【维】以免重复
+        body_plain = re.sub(r"^【[人机料法环]】\s*", "", body)
         if i == 2 and mes_evidence.get("ipqc_summary"):
             ipqc_note = _g(mes_evidence.get("ipqc_summary"))
-            if ipqc_note and ipqc_note not in body:
-                body = f"{body}（MES记录：{ipqc_note[:56]}）"
-        dim = l_m1e[i] if i < len(l_m1e) else ("法" if i >= 2 else "机")
-        if i == 0:
+            if ipqc_note and ipqc_note not in body_plain:
+                body_plain = f"{body_plain}（MES记录：{ipqc_note[:56]}）"
+        dim_from_seed = ""
+        m_dim = re.match(r"^【([人机料法环])】", body)
+        if m_dim:
+            dim_from_seed = m_dim.group(1)
+        dim = dim_from_seed or (l_m1e[i] if i < len(l_m1e) else ("法" if i >= 2 else "机"))
+        seed_ev = _g(seed_i.get("evidence"))
+        if seed_ev.startswith("[图谱:"):
+            tag = seed_ev
+        elif fmea_primary and (seed_is_kg or i < 4):
+            tag = f"[图谱:{fmea_name}]"
+        elif i == 0:
             tag = f"[MES:{mes_label}]"
         elif i == 1 and mes_l2_tag:
             tag = mes_l2_tag
@@ -808,20 +1103,21 @@ def build_report_skeleton(mes_context: dict[str, Any], brief: dict[str, Any]) ->
             tag = f"[规则:{rule_label}]"
         else:
             tag = f"[待现场确认:{_pending_tag_detail(pending[i - 1] if i - 1 < len(pending) else '')}]"
-        why_q = ""
-        if i < len(why_seed) and isinstance(why_seed[i], dict):
-            why_q = _g(why_seed[i].get("why"))
+        why_q = _g(seed_i.get("why")) if seed_i else ""
         if not why_q:
             why_q = default_whys[i] if i < len(default_whys) else f"为什么（第{i + 1}层）?"
         why_chain.append(
-            {"why": why_q[:200], "answer": f"【{dim}】{body} {tag}".strip()[:500]}
+            {"why": why_q[:200], "answer": f"【{dim}】{body_plain} {tag}".strip()[:500]}
         )
 
-    d5_items = [
-        f"【D4-L{i + 1}】{_g(d5_hints.get(f'l{i + 1}'))}"
-        for i in range(4)
-        if _g(d5_hints.get(f"l{i + 1}"))
-    ]
+    fmea_d5 = brief.get("fmea_d5_items") if isinstance(brief.get("fmea_d5_items"), list) else []
+    d5_items = [str(x) for x in fmea_d5 if str(x).strip()][:5]
+    if not d5_items:
+        d5_items = [
+            f"【D4-L{i + 1}】{_g(d5_hints.get(f'l{i + 1}'))}"
+            for i in range(4)
+            if _g(d5_hints.get(f"l{i + 1}"))
+        ]
     d6_criteria = [
         f"【验D5-L{i + 1}】{_g(d6_hints.get(f'l{i + 1}'))}"
         for i in range(4)

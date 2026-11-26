@@ -146,6 +146,8 @@ def _build_revision_prompt(
 **D4 若在目标中：** L2–L3 须写清「标准缺失 → 执行失效」因果，禁止仍写逻辑跳跃。
 **禁止**原样重交或仅改标点——评估将对比上一轮报告，未实质改进将维持不合格。
 """
+    align = _phenomenon_alignment_block(abnormal_reason)
+    sources = _enterprise_data_source_block()
     return f"""# 8D 报告修订任务（智能体第 {rnd} 轮）
 
 上一轮专业评估**未达合格线（≥85）**。请根据评审反馈修订完整 8D 报告。
@@ -155,10 +157,13 @@ def _build_revision_prompt(
 - abnormal_reason：{abnormal_reason}
 - **当前轮次：** {rnd} / {cap}
 
-## MES 上下文（事实基准，禁止与之矛盾）
+{sources}
+{align}
+
+## MES/ERP 上下文（业务事实基准，禁止与之矛盾）
 {mes_context_json}
 
-## D4 分析 brief
+## D4 分析 brief（图谱根因优先）
 {d4_block}
 
 ## 上一轮定稿报告（修订基准）
@@ -207,6 +212,47 @@ def _build_revision_prompt(
 """
 
 
+def _phenomenon_alignment_block(abnormal_reason: str) -> str:
+    """根据异常说明强制现象-机理对齐，避免缺口被写成欠蚀残铜。"""
+    ar = (abnormal_reason or "").strip()
+    if not ar:
+        return ""
+    lines = ["## 现象-机理对齐（硬约束，优先于骨架措辞）"]
+    if any(k in ar for k in ("缺口", "开路", "断线", "过蚀", "蚀刻过度", "线细")):
+        lines.append(
+            "- 现象含**线路缺口/开路/过蚀**：D4 L1 必须按**过蚀或抗蚀层失效**推断；"
+            "**禁止**写成蚀刻不足/欠蚀/残铜/蚀刻速率不足"
+        )
+        lines.append(
+            "- D5/D6 验收须针对「无线路缺口/线细/开路类不良」，禁止写成「无残铜类不良」"
+        )
+    if any(k in ar for k in ("油墨", "粘度")):
+        lines.append(
+            "- 异常说明含**油墨/粘度**：D4 why_chain 必须含【料】维度（油墨粘度/调墨/批次）；"
+            "D5 须有粘度窗口、调墨记录、批次变更首件确认"
+        )
+    if len(lines) == 1:
+        return ""
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _enterprise_data_source_block() -> str:
+    """企业级数据源铁律：与 Dify 流程一致 — 根因图谱 + 业务 MES/ERP。"""
+    return """## 企业级数据源铁律（必须遵守）
+
+| 内容 | 唯一权威来源 | 禁止 |
+|------|--------------|------|
+| D1 团队 / D2 现象数量工序 / D3 围堵 / 客户料号 WIP | **MES/ERP（mes_context）** | 编造人数、数量、工序、客户 |
+| D4 缺陷根因（why 机理、4M1E 要因） | **缺陷知识图谱（fmea_graph / `[图谱:…]`）** 优先；规则库仅补体系层 | 脱离图谱臆造设备故障码/CPK |
+| D5 对策 | 图谱 countermeasures + 对齐 D4；MES 可验证项 | 空泛「加强管理」 |
+| D6–D8 | 对齐 D5 + MES 可量化事实 | 编造未提供的良率数字 |
+
+- 图谱已 `matched=true` 时：D4 至少 2 层 answer 须保留 `[图谱:缺陷名]` 证据标注
+- MES 有批次/参数时：须出现 `[MES:…]`；不得用「待确认」替代已有工序名
+"""
+
+
 def _build_polish_prompt(
     *,
     part_no: str,
@@ -215,6 +261,8 @@ def _build_polish_prompt(
     d4_context_json: str,
     report_skeleton_json: str,
 ) -> str:
+    align = _phenomenon_alignment_block(abnormal_reason)
+    sources = _enterprise_data_source_block()
     return f"""# 8D 报告润色任务（模板 + LLM 润色）
 
 上游代码已生成 **完整 8D 骨架**（`report_skeleton_json`）。你的职责是 **在骨架基础上润色**，不是从零撰写。
@@ -223,10 +271,13 @@ def _build_polish_prompt(
 - part_no：{part_no}
 - abnormal_reason：{abnormal_reason}
 
-## MES 上下文（D1/D2/D3 权威来源，须原样写入输出）
+{sources}
+{align}
+
+## MES/ERP 上下文（D1/D2/D3 业务事实权威来源，须原样写入输出）
 {mes_context_json}
 
-## D4 分析 brief（规则匹配参考，勿脱离此域）
+## D4 分析 brief（含 fmea_graph 根因；图谱命中时 why_seed 已注入 `[图谱:…]`）
 {d4_context_json}
 
 ## 8D 报告骨架（**必须以此为结构基准**）
@@ -238,13 +289,14 @@ def _build_polish_prompt(
 
 ### 分工（第 1 轮）
 - **d1 / d2 / d3**：**原样复制 mes_context**（条数、工序、责任人一致；仅可微调语序）
-- **d4**：润色现象与 why 正文；保留【维度】与证据标注（见下「D4 润色」）
-- **d5–d8**：与 report_skeleton 一致
+- **d4**：润色现象与 why 正文；**保留图谱/MES 证据标注**（见下「D4 润色」）
+- **d5–d8**：与 report_skeleton 一致（骨架若已含 `[图谱:…]` 对策须保留）
 
-### D4 润色（含 MES 批次证据）
-- 若 `d4_context_json.mes_batch_evidence.has_data` 为 true：**L2 证据标注须引用 `ws_params_text`**（如 `[MES:上压力=3，下压力=1，…]`），正文须写「已核对 MES 报工参数」
-- 有批次证据时 **禁止** L2 仍用泛化 `[待现场确认:工艺参数/点检]` 替代具体参数
-- L1 保留 `[MES:异常关键词]`；L4 保留 `[规则:…]`
+### D4 润色（图谱根因 + MES 批次证据）
+- `d4_context.fmea_graph.matched=true`：**优先沿用 why_chain_seed / 骨架中的图谱根因**，禁止改成与图谱矛盾的机理
+- 至少两层 why answer 保留 `[图谱:缺陷名]`；体系层（L4）可用 `[规则:…]`
+- 若 `mes_batch_evidence.has_data` 为 true：**须引用 `ws_params_text`**（如 `[MES:…]`），正文写「已核对 MES 报工参数」
+- 有批次证据时 **禁止** 仍用泛化 `[待现场确认:工艺参数/点检]` 替代具体参数
 
 ### D3 分条（mes 有几条写几条，禁止合并）
 - 【后道】与【前道】**分开**：AOI=后道，压合=前道；**禁止**「【压合、AOI·后道】」

@@ -1,10 +1,16 @@
 <template>
   <div class="page">
     <div class="toolbar">
-      <h2>8D 报告列表</h2>
-      <el-button type="primary" @click="$router.push('/new')">新建报告</el-button>
+      <div>
+        <h2>8D 报告列表</h2>
+        <p class="hint">已落库的报告；可点「编辑」查看 D1–D8，或去「新建 / 试跑」用 AI 生成。</p>
+      </div>
+      <el-button type="primary" @click="$router.push('/new')">新建 / 试跑</el-button>
     </div>
-    <el-table :data="reports" v-loading="loading" stripe>
+    <el-empty v-if="!loading && !reports.length" description="暂无报告，先去新建一条">
+      <el-button type="primary" @click="$router.push('/new')">去新建</el-button>
+    </el-empty>
+    <el-table v-else :data="reports" v-loading="loading" stripe>
       <el-table-column prop="part_no" label="料号" min-width="160" />
       <el-table-column prop="customer" label="客户" min-width="120" />
       <el-table-column prop="c8d_number" label="8D编号" min-width="120" />
@@ -46,5 +52,13 @@ onMounted(async () => {
 
 <style scoped>
 .page { max-width: 1200px; margin: 0 auto; }
-.toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.toolbar h2 { margin: 0 0 6px; }
+.hint { margin: 0; color: #8b949e; font-size: 13px; line-height: 1.5; }
 </style>

@@ -6,7 +6,8 @@
 
 ## 生产部署检查清单
 
-- [ ] `APP_ENV=production`
+- [ ] `APP_ENV=prod`（启动时强制 `8D_ENV=prod`，禁止测试库）
+- [ ] `8D_PROD_ALLOW_BRIDGE=0` 且 `8D_PROD_ERP_DB` 指向正式 erp.db
 - [ ] `API_KEY` 已设置（≥16 位随机字符串），且已配置到 Dify / 网关
 - [ ] `DEBUG=false`
 - [ ] `ENABLE_OPENAPI=false`（关闭 Swagger）

@@ -1,21 +1,36 @@
-# 生产环境 Docker Compose 覆盖配置
+# 生产环境 Docker Compose 覆盖配置（同机与品质分析共存）
 # 用法: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# ★ 端口铁律（勿改成 80/443/18765/18780）：
+#   API  → 127.0.0.1:18801
+#   Web  → 127.0.0.1:18880
+#   Postgres → 不映射宿主机
+#
+# 同机更推荐 systemd：见 deploy/DEPLOY.md
 
 services:
   postgres:
-    ports: []  # 不暴露数据库到宿主机
+    ports: []  # 不暴露数据库到宿主机（避免抢 5432/5433）
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请设置 POSTGRES_PASSWORD}
 
   api:
     environment:
-      APP_ENV: production
+      APP_ENV: prod
+      # 生产强制：MES/ERP 走生产库（覆盖容器内 .env 的 8D_ENV=test）
+      8D_ENV: prod
+      8D_PROD_ALLOW_BRIDGE: "0"
+      8D_API_HOST: 127.0.0.1
+      8D_API_PORT: "18801"
       DEBUG: "false"
       ENABLE_OPENAPI: "false"
       MES_MOCK_MODE: "false"
       MES_ALLOW_MOCK_FALLBACK: "false"
       API_KEY: ${API_KEY:?请设置 API_KEY}
       DATABASE_URL: postgresql://report:${POSTGRES_PASSWORD}@postgres:5432/report8d
+    # 仅本机环回，避免与品质分析 / 其它服务抢公网口
+    ports:
+      - "127.0.0.1:18801:8000"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/ready"]
       interval: 30s
@@ -29,6 +44,9 @@ services:
           memory: 1G
 
   web:
+    # 容器内仍是 80；宿主机只绑 18880 环回（或再由宿主机 Nginx 反代）
+    ports:
+      - "127.0.0.1:18880:80"
     deploy:
       resources:
         limits:

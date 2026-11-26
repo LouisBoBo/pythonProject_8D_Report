@@ -6,9 +6,9 @@ import ReportEditor from '../views/ReportEditor.vue'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: ReportList },
-    { path: '/new', component: ReportNew },
-    { path: '/reports/:id', component: ReportEditor, props: true },
+    { path: '/', component: ReportList, meta: { title: '报告列表' } },
+    { path: '/new', component: ReportNew, meta: { title: '新建 / 试跑' } },
+    { path: '/reports/:id', component: ReportEditor, props: true, meta: { title: '报告编辑' } },
   ],
 })
 

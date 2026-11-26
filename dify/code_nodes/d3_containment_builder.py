@@ -445,10 +445,21 @@ def _d3_post_route_hold_line(ctx: dict, occurrence: str) -> str | None:
         return None
     if not _is_valid_process_label(occurrence):
         return None
+    # 无 WIP 时禁止「若线边仍有…」假想句；改为基于 MES 事实的后道清点确认
     return (
-        f"若线边仍有该料号已通过{occurrence}工序并流转至后道工序的同批次在制品，"
-        f"须同步暂停该工序生产，按异常特征100%全检并标识隔离，"
+        f"【后道】MES 显示该料号当前无在制 WIP；完成线边及后道工序清点确认。"
+        f"若清点发现已过{occurrence}的同批流转件，立即暂停该工序并按异常特征100%全检隔离，"
         f"不合格禁止流入下道工序"
+    )
+
+
+def _d3_upstream_hold_line(occurrence: str) -> str | None:
+    """无 WIP 时的标准【前道】条：与具体缺陷类型无关。"""
+    if not _is_valid_process_label(occurrence):
+        return None
+    return (
+        f"【前道】冻结尚未进入{occurrence}的待投料及在制，"
+        f"问题关闭前禁止向{occurrence}工序放行；开班核对前道点检与物料/参数窗口记录"
     )
 
 
@@ -477,9 +488,11 @@ def _d3_full_inspect_line(ctx: dict, *, has_wip: bool, occurrence: str) -> str:
             prefix = f"立即隔离批次 {lot}，"
         else:
             prefix = "立即隔离"
+        occ = occurrence if _is_valid_process_label(occurrence) else "主责"
         line = (
-            f"{prefix}该料号{occurrence}相关成品/线边库存，"
-            f"按异常特征100%复检并标识，合格加贴放行标签、不合格禁止出货"
+            f"【{occ}·主责】{prefix}该料号{occurrence}相关成品/线边库存，"
+            f"按异常特征100%复检并标识，合格加贴放行标签、不合格禁止出货；"
+            f"同步暂停{occurrence}工序生产"
         )
     if _is_low_defect_rate(ctx):
         ship = _parse_qty(ctx.get("shipment_quantity"))
@@ -576,12 +589,14 @@ def _d3_shipment_trace_line(
     if large:
         return (
             f"追溯出货记录（登记约{qty_text}PNL，大批量），"
-            f"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检"
+            f"启动批次追溯/在途拦截/客户端风险通报，按异常特征100%复检；"
+            f"判定：复检合格加贴放行标识，不合格禁止出货并启动召回评估"
         )
     low_prefix = "虽不良率较低，仍" if _is_low_defect_rate(ctx) else ""
     return (
         f"{low_prefix}追溯出货记录（登记出货数量约{qty_text}PNL），"
-        f"评估并启动召回/拦截在途货物"
+        f"评估并启动召回/拦截在途货物；"
+        f"判定：复检合格放行，不合格隔离并通报客户"
     )
 
 
@@ -613,8 +628,17 @@ def _d3_should_skip_pad_offset_line(items: list[str], has_wip: bool) -> bool:
     return False
 
 
-def _d3_pad_offset_inspect_line(abnormal: str) -> str | None:
+def _d3_pad_offset_inspect_line(abnormal: str, process: str = "") -> str | None:
     text = abnormal or ""
+    proc = process or ""
+    # 钻孔孔位类：禁止套用阻焊 PAD/图形偏位话术
+    if any(k in f"{proc} {text}" for k in ("钻孔", "孔位", "孔偏", "孔到孔")) and any(
+        k in text for k in ("偏位", "超差", "孔位", "孔偏", "间距")
+    ):
+        return (
+            "对库存品、在制品及线边半成品按钻孔孔位/孔到孔间距100% X-RAY或AOI全尺寸复测，"
+            "超差品标识隔离，合格品加贴放行标签，不合格品禁止出货或流转"
+        )
     if any(k in text for k in ("PAD", "偏位", "BGA", "图形偏移", "对位", "Mark")):
         return (
             "对库存品、在制品及线边半成品按PAD/图形偏位特征100% X-RAY或AOI全尺寸复测，"
@@ -756,14 +780,18 @@ def build_d3_containment(ctx: dict, part_no: str = "") -> dict:
         post_hold = _d3_post_route_hold_line(ctx, occurrence)
         if post_hold:
             items.append(post_hold)
+        # 无 WIP 时仍按标准三分条补【前道】（通用：冻结未进入主责工序的物料/在制）
+        upstream_hold = _d3_upstream_hold_line(occurrence)
+        if upstream_hold:
+            items.append(upstream_hold)
 
     abnormal_blob = _ctx_g(ctx, "abnormal_reason") or _ctx_g(ctx, "problem_desc")
     film_line = _d3_film_scratch_inspect_line(abnormal_blob)
     if film_line and not any(k in i for k in ("放大镜", "限度样本", "擦花") for i in items):
         items.append(film_line)
-    pad_line = _d3_pad_offset_inspect_line(abnormal_blob)
+    pad_line = _d3_pad_offset_inspect_line(abnormal_blob, process=occurrence)
     if pad_line and not _d3_should_skip_pad_offset_line(items, has_wip):
-        if not any(k in i for k in ("X-RAY", "AOI", "PAD", "偏位") for i in items):
+        if not any(k in i for k in ("X-RAY", "AOI", "PAD", "偏位", "孔位", "孔到孔") for i in items):
             items.append(pad_line)
     via_line = _d3_via_mask_inspect_line(abnormal_blob)
     if via_line and not any("过孔" in i or "VIA" in i for i in items):
@@ -776,14 +804,16 @@ def build_d3_containment(ctx: dict, part_no: str = "") -> dict:
         ctx, has_wip=has_wip, ship_qty=ship_qty, defect_qty=defect_qty
     )
     if trace:
+        if not str(trace).startswith("【"):
+            trace = f"【出货追溯】{trace}"
         items.append(trace)
     elif ship_qty <= 0 and not pkg_ctx.get("has_packages"):
         items.append(_d3_empty_shipment_line(has_wip=has_wip))
 
     if customer:
-        items.append(f"立即通知{customer}品质异常情况")
+        items.append(f"【客户通知】立即通知{customer}品质异常情况")
     elif items:
-        items.append("通知客户品质异常情况")
+        items.append("【客户通知】通知客户品质异常情况")
 
     if not items:
         isolate = _format_isolate_batch_clause(ctx, occurrence)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import time
 from collections import defaultdict
 from threading import Lock
@@ -18,7 +19,13 @@ def verify_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key
         if settings.is_production:
             raise HTTPException(status_code=503, detail="服务未配置 API_KEY，拒绝访问")
         return
-    if not x_api_key or x_api_key != settings.api_key:
+    provided = (x_api_key or "").encode("utf-8")
+    expected = settings.api_key.encode("utf-8")
+    # 长度不等时仍做一次 compare，避免明显短路；最终以常量时间比较判定
+    if len(provided) != len(expected):
+        secrets.compare_digest(expected, expected)
+        raise HTTPException(status_code=401, detail="无效或缺少 API Key（请求头 X-API-Key）")
+    if not secrets.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="无效或缺少 API Key（请求头 X-API-Key）")
 
 
@@ -43,10 +50,23 @@ class _RateLimiter:
 _rate_limiter = _RateLimiter()
 
 
+def _client_ip(request: Request) -> str:
+    """反代后取真实客户端 IP（仅信任本机/环回代理写入的 X-Forwarded-For）。"""
+    peer = request.client.host if request.client else ""
+    if peer in ("127.0.0.1", "::1"):
+        xff = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        if xff:
+            return xff
+        xri = (request.headers.get("x-real-ip") or "").strip()
+        if xri:
+            return xri
+    return peer or "unknown"
+
+
 def rate_limit_generate(request: Request) -> None:
     """限制生成类接口调用频率（按客户端 IP）。"""
     settings = get_settings()
-    client = request.client.host if request.client else "unknown"
+    client = _client_ip(request)
     _rate_limiter.check(
         f"generate:{client}",
         max_calls=settings.rate_limit_generate_per_minute,

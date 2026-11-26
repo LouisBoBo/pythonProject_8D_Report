@@ -1,0 +1,32 @@
+[Unit]
+Description=PCB 8D Report API
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pcb8d
+Group=pcb8d
+WorkingDirectory=/opt/pcb-8d/backend
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/pcb-8d/backend
+# 注意：勿用 EnvironmentFile 加载含 8D_* 的 .env（systemd 禁止数字开头变量名）
+# 配置由应用 / 预检自行读取 /opt/pcb-8d/.env
+# 启动前端口与库预检（失败则不拉起，避免抢错口）
+ExecStartPre=/opt/pcb-8d/.venv/bin/python /opt/pcb-8d/deploy/preflight_check.py
+# 强制本机环回 + 专用端口（与品质分析 18765 错开）
+ExecStart=/opt/pcb-8d/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 18801 --proxy-headers
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# 仅列存在且需写的路径；erp.db 只读即可（勿写不存在的 .../data，否则 NAMESPACE 失败）
+ReadWritePaths=/opt/pcb-8d/data /opt/pcb-8d/logs
+ReadOnlyPaths=/opt/pcb-8d/.env /www/wwwroot/zr-aicoding/backend
+
+[Install]
+WantedBy=multi-user.target

@@ -405,7 +405,15 @@ def format_d1_team_content(
 
 class MesAdapter:
     def __init__(self) -> None:
-        self._mock_mode = settings.mes_mock_mode or not settings.mes_db_user
+        self._source = (settings.mes_source or "zr_sqlite").strip().lower()
+        self._mock_mode = (
+            self._source == "mock"
+            or settings.mes_mock_mode
+            or (self._source == "cimom" and not settings.mes_db_user)
+        )
+
+    def _use_zr_sqlite(self) -> bool:
+        return self._source == "zr_sqlite" and not self._mock_mode
 
     def fetch_d1_team(
         self,
@@ -424,6 +432,16 @@ class MesAdapter:
         """
         part_no = part_no.strip()
         focus = _dedupe_focus_processes(focus_processes or [])
+        if self._use_zr_sqlite():
+            from app.services.zr_erp_mes import zr_erp_mes
+
+            return zr_erp_mes.fetch_d1_team(
+                part_no,
+                focus_processes=focus,
+                responsible_person=responsible_person,
+                abnormal_reason=abnormal_reason,
+                max_members=max_members,
+            )
         if self._mock_mode:
             return self._mock_d1_team(
                 part_no,
@@ -1174,6 +1192,11 @@ class MesAdapter:
         """按料号聚合 MES/数据库数据，作为 D1-D8 各步生成的数据支撑。"""
         part_no = part_no.strip()
         abnormal_reason = abnormal_reason.strip()
+        if self._use_zr_sqlite():
+            from app.services.zr_erp_mes import zr_erp_mes
+
+            return zr_erp_mes.fetch_part_data_bundle(part_no, abnormal_reason)
+
         sources: list[str] = []
 
         records, record_sources = self._list_part_complaint_details(part_no, limit=20)

@@ -32,6 +32,7 @@ class MesComplaintDetail(MesComplaintSummary):
     complaint_type: str | None = Field(None, description="客诉类型")
     affected_amount: float | None = Field(None, description="影响金额")
     shipment_quantity: float | None = Field(None, description="出货/影响批量 CSHIPMENT_QTY（PNL）")
+    occurrence_lot: str | None = Field(None, description="异常批次/LOT（zr：检验 batch_no/mo_lot）")
 
 
 class MesHistoricalCase(BaseModel):
@@ -47,7 +48,10 @@ class MesHistoricalCase(BaseModel):
 class MesSimilarCase(BaseModel):
     """结构化相似案例（一期案例库，非向量 RAG）。"""
 
-    source: str = Field(..., description="mes=历史客诉 report=本系统8D报告")
+    source: str = Field(
+        ...,
+        description="mes=历史客诉 report=本系统8D报告 fmea_graph=缺陷知识图谱",
+    )
     ref_id: str = Field("", description="8D单号或报告UUID")
     part_no: str = Field("", description="料号")
     occurrence_process: str = Field("", description="发生/责任工序")
@@ -143,6 +147,10 @@ class MesPartDataBundle(BaseModel):
         default_factory=list,
         description="结构化相似案例（MES历史+本系统8D报告）",
     )
+    batch_trace: dict = Field(
+        default_factory=dict,
+        description="批次现场追溯：设备/班次/报工参数/IPQC首件（has_data 时供 D4 证据）",
+    )
     data_sources: list[str] = Field(
         default_factory=list,
         description="实际数据来源，如 TBL_QM_CC_EXCEPTION、GetPageData HTTP",
@@ -159,6 +167,10 @@ class MesD4ContextBrief(BaseModel):
     historical_hint: str = Field("", description="历史客诉提示")
     similar_cases: list[dict] = Field(default_factory=list, description="结构化相似案例")
     case_reference_hint: str = Field("", description="供 LLM 引用的案例摘要")
+    fmea_graph: dict = Field(
+        default_factory=dict,
+        description="缺陷知识图谱命中摘要（matched/matched_name/root_causes/countermeasures）",
+    )
     four_m1e: list[dict] = Field(default_factory=list, description="4M1E 排查清单")
     why_chain_seed: list[dict] = Field(default_factory=list, description="5Why 骨架")
     pending_verification: list[str] = Field(default_factory=list, description="待现场确认项")

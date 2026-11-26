@@ -1,9 +1,13 @@
+import json
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
 from app.schemas.report import (
     GenerateRequest,
@@ -18,6 +22,7 @@ from app.security import rate_limit_generate, verify_api_key
 from app.services.dify_client import DifyClientError, dify_client
 from app.services.export_service import export_report_docx
 from app.services.mes_adapter import mes_adapter
+from app.services.report_merge import merge_generated_report
 from app.services.report_service import (
     apply_d1_team,
     build_prefill_from_bundle,
@@ -63,6 +68,29 @@ def api_list_reports(
     return result
 
 
+class AgentRunPreviewRequest(BaseModel):
+    """LangGraph 试跑请求（不落库）。"""
+
+    part_no: str = Field(..., description="料号")
+    abnormal_reason: str = Field(..., description="异常说明")
+    max_agent_rounds: int | None = Field(None, ge=1, le=10, description="最大智能体轮次，默认取配置")
+
+
+class AgentRunPreviewResponse(BaseModel):
+    """LangGraph 试跑结果摘要。"""
+
+    ok: bool = Field(..., description="是否合格并产出报告")
+    qualified: str = Field(..., description="合格 / 不合格")
+    total_score: str = Field(..., description="加权总分")
+    agent_iterations: str = Field(..., description="实际迭代轮次")
+    message: str = Field(..., description="结果说明")
+    thread_id: str = Field(..., description="LangGraph thread_id")
+    elapsed_s: float = Field(..., description="耗时秒")
+    engine: str = Field("langgraph", description="引擎标识")
+    round_logs: list[dict[str, Any]] = Field(default_factory=list, description="各步可追溯日志")
+    report: dict[str, Any] = Field(default_factory=dict, description="合格时的 report 对象")
+
+
 @router.post(
     "/quick-generate",
     response_model=ReportDetail,
@@ -70,7 +98,8 @@ def api_list_reports(
     summary="一键生成 8D 报告（主入口）",
     description=(
         "用户输入料号与异常原因：拉取 MES 数据包、预填 D1/D2，"
-        "调用 Dify 工作流生成 D1–D8 全文并持久化为新报告。"
+        "按环境变量 8D_ENGINE 调用 LangGraph+DeepAgents 或 Dify 多轮生成+评估闭环，"
+        "并将 D1–D8 全文持久化为新报告。"
     ),
 )
 async def api_quick_generate(
@@ -85,26 +114,109 @@ async def api_quick_generate(
     if not abnormal_reason:
         raise HTTPException(status_code=400, detail="异常原因不能为空")
 
+    settings = get_settings()
     bundle = mes_adapter.fetch_part_data_bundle(part_no, abnormal_reason)
     content = build_prefill_from_bundle(bundle, mes_adapter)
     report = create_report(db, content)
     mes_context = resolve_mes_context(content, mes_adapter)
+    engine = (settings.eight_d_engine or "langgraph").strip().lower()
 
     try:
         current = ReportContent.model_validate(report.content)
-        generated = await dify_client.run_workflow(
-            action="generate_all",
-            mes_context=mes_context,
-            current_report=current,
-            user_notes="",
-            user=f"report-{report.id}",
-        )
-        merged = dify_client.merge_generated(current, generated)
+        if engine == "dify":
+            generated = await dify_client.run_workflow(
+                action="generate_all",
+                mes_context=mes_context,
+                current_report=current,
+                user_notes="",
+                user=f"report-{report.id}",
+            )
+            note = "quick-generate:dify"
+        else:
+            from app.agent_8d import run_8d
+
+            result = run_8d(
+                part_no,
+                abnormal_reason,
+                thread_id=f"report-{report.id}",
+            )
+            try:
+                score_val = float(result.total_score or 0)
+            except (TypeError, ValueError):
+                score_val = 0.0
+            # 合格定稿；未合格但已有完整 D1–D8 草稿则落库「待审核」，避免用户空跑
+            draft_keys = set((result.report or {}).keys())
+            has_full_draft = {"d1_team", "d2_problem", "d3_containment", "d4_root_cause", "d5_corrective"}.issubset(
+                draft_keys
+            )
+            near_miss = (not result.ok) and has_full_draft
+            if (not result.ok or not result.report) and not near_miss:
+                detail = result.message or "LangGraph 8D 未合格，报告未落定稿"
+                log_generation(
+                    db,
+                    report.id,
+                    "quick-generate:langgraph",
+                    None,
+                    False,
+                    json.dumps(
+                        {
+                            "message": detail,
+                            "total_score": result.total_score,
+                            "qualified": result.qualified,
+                            "thread_id": result.thread_id,
+                            "round_logs": result.round_logs[-20:],
+                        },
+                        ensure_ascii=False,
+                    )[:2000],
+                )
+                raise HTTPException(status_code=502, detail=detail)
+            generated = result.report
+            note = (
+                "quick-generate:langgraph"
+                if result.ok
+                else f"quick-generate:langgraph:near_miss:{result.total_score}"
+            )
+            log_generation(
+                db,
+                report.id,
+                note,
+                None,
+                True,
+                json.dumps(
+                    {
+                        "total_score": result.total_score,
+                        "agent_iterations": result.agent_iterations,
+                        "thread_id": result.thread_id,
+                        "elapsed_s": result.elapsed_s,
+                        "qualified": result.qualified,
+                        "near_miss": near_miss,
+                    },
+                    ensure_ascii=False,
+                )[:2000],
+            )
+
+        merged = merge_generated_report(current, generated)
         merged = apply_d1_team(merged, mes_adapter)
-        report = update_report(db, report, merged, note="quick-generate")
-        log_generation(db, report.id, "quick-generate", None, True)
+        if engine != "dify" and "near_miss" in note:
+            # 近线草稿：状态改为待审核，摘要标注评分
+            try:
+                merged.meta.status = "待审核"
+                score_note = f"[AI近线草稿 {result.total_score}分，未达85合格线]"
+                summary = (merged.meta.summary or "").strip()
+                if score_note not in summary:
+                    merged.meta.summary = f"{score_note} {summary}".strip()
+            except Exception:
+                pass
+        report = update_report(db, report, merged, note=note)
+        if engine == "dify":
+            log_generation(db, report.id, "quick-generate:dify", None, True)
+    except HTTPException:
+        raise
     except DifyClientError as exc:
-        log_generation(db, report.id, "quick-generate", None, False, str(exc))
+        log_generation(db, report.id, "quick-generate:dify", None, False, str(exc))
+        raise HTTPException(status_code=502, detail="报告生成服务暂时不可用，请稍后重试") from exc
+    except Exception as exc:
+        log_generation(db, report.id, f"quick-generate:{engine}", None, False, str(exc))
         raise HTTPException(status_code=502, detail="报告生成服务暂时不可用，请稍后重试") from exc
 
     return ReportDetail(
@@ -112,6 +224,48 @@ async def api_quick_generate(
         content=ReportContent.model_validate(report.content),
         created_at=report.created_at,
         updated_at=report.updated_at,
+    )
+
+
+@router.post(
+    "/agent-run-preview",
+    response_model=AgentRunPreviewResponse,
+    summary="LangGraph 8D 试跑（不落库）",
+    description=(
+        "仅执行 LangGraph + DeepAgents 多轮闭环，返回评分与 round_logs，"
+        "不创建报告记录，用于基线对齐与排障。"
+    ),
+)
+def api_agent_run_preview(
+    body: AgentRunPreviewRequest,
+    _: None = Depends(rate_limit_generate),
+) -> AgentRunPreviewResponse:
+    part_no = body.part_no.strip()
+    abnormal_reason = body.abnormal_reason.strip()
+    if not part_no:
+        raise HTTPException(status_code=400, detail="料号不能为空")
+    if not abnormal_reason:
+        raise HTTPException(status_code=400, detail="异常原因不能为空")
+
+    from app.agent_8d import run_8d
+
+    result = run_8d(
+        part_no,
+        abnormal_reason,
+        max_agent_rounds=body.max_agent_rounds,
+    )
+    return AgentRunPreviewResponse(
+        ok=result.ok,
+        qualified=result.qualified,
+        total_score=result.total_score,
+        agent_iterations=result.agent_iterations,
+        message=result.message,
+        thread_id=result.thread_id,
+        elapsed_s=result.elapsed_s,
+        engine="langgraph",
+        round_logs=result.round_logs,
+        # 未合格也返回草稿，便于测试台查看与继续人工修订
+        report=result.report or {},
     )
 
 

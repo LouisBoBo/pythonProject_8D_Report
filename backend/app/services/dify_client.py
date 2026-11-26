@@ -184,13 +184,9 @@ class DifyClient:
         current: ReportContent,
         generated: dict[str, Any],
     ) -> ReportContent:
-        data = current.model_dump()
-        for key, value in generated.items():
-            if key in data and isinstance(value, dict):
-                data[key] = {**data[key], **value}
-            elif key in data:
-                data[key] = value
-        return ReportContent.model_validate(data)
+        from app.services.report_merge import merge_generated_report
+
+        return merge_generated_report(current, generated)
 
 
 dify_client = DifyClient()

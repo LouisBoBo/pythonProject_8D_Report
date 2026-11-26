@@ -63,15 +63,20 @@ def fetch_d4_context_bundle(
     abnormal_reason: str = "",
     db: Session | None = None,
 ) -> MesD4ContextBundle:
+    from app.services.fmea_graph_client import enrich_mes_context_with_fmea_graph
+
     bundle = mes_adapter.fetch_part_data_bundle(part_no, abnormal_reason)
     bundle = attach_similar_cases(bundle, db)
     mes_ctx = _mes_context_from_bundle(bundle)
+    mes_ctx = enrich_mes_context_with_fmea_graph(mes_ctx)
 
     mod = _load_build_d4_module()
     brief = mod.build_d4_brief(mes_ctx)
+    # Pydantic 忽略未知字段；显式保留 fmea_graph
+    brief_data = {k: v for k, v in brief.items() if k in MesD4ContextBrief.model_fields}
     return MesD4ContextBundle(
         part_no=part_no,
         abnormal_reason=abnormal_reason,
         mes_context=mes_ctx,
-        d4_context=MesD4ContextBrief(**brief),
+        d4_context=MesD4ContextBrief(**brief_data),
     )

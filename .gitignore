@@ -28,3 +28,4 @@ docs/知识库/*.docx
 docs/知识库/*.doc
 docs/知识库/*.pdf
 docs/知识库/*.ppt
+deploy/.env.production.secrets

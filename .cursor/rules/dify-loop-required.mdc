@@ -1,35 +1,36 @@
 ---
-description: 8D 智能体闭环必须在 Dify 工作流内 Loop 实现，禁止以外部脚本替代为主方案
+description: 8D 多轮闭环以 LangGraph 为主、Dify Loop 可回退；禁止用外部多次调单轮工作流冒充主方案
 alwaysApply: true
 ---
 
-# Dify 内 Loop 智能体（硬性要求）
+# 8D 智能体多轮闭环（硬性要求）
 
 ## 产品约束
 
-- **智能体多轮闭环必须在 Dify 工作流画布内用 Loop 节点实现**（Generate → Evaluate → Revise → Assigner 写回）。
-- **不要**将 `scripts/agent_run_8d.py` 或「多次 API 调单轮工作流」作为对用户的主方案或默认推荐。
-- 外部脚本仅作本地调试/批量 trace，不作为交付架构。
+- **默认交付**：`8D_ENGINE=langgraph` — [`backend/app/agent_8d/`](backend/app/agent_8d/)（LangGraph 控制面 + DeepAgents Writer/Evaluator）。
+- **可回退**：`8D_ENGINE=dify` — Dify 工作流画布内 Loop（Generate → Evaluate → Revise → Assigner）。
+- **不要**将 `scripts/agent_run_8d.py` 或「多次 API 调单轮工作流」作为对用户的主方案。
+- 业务规则单一真相源：`dify/code_nodes` + `dify/rules` + `dify/prompts`（LangGraph 节点包装调用，勿分叉重写）。
 
-## 标准链路
+## 标准链路（语义对齐）
 
 ```
-开始 → compose_mes_sql → SQL插件 → assemble → parse_data_bundle → build_d4_context
+MES(data-bundle) → parse_data_bundle → build_d4_context
   → Loop[
-      compose(绑 Loop 变量) → LLM → parse_8d_json(绑 Loop.agent_round)
-      → LLM评估 → parse_evaluation
-      → prepare_revision_brief → agent_update_loop_state → Assigner写回8项
+      compose → Writer/LLM → parse_8d_json
+      → Evaluator/LLM → parse_evaluation
+      → prepare_revision_brief → agent_update_loop_state
     ]
-  → finalize_agent_output → 结束
+  → finalize_agent_output
 ```
 
 ## Loop 变量（8 个）
 
 `agent_round`, `revision_brief`, `previous_report_json`, `qualified`, `report_json`, `evaluation_json`, `total_score`, `parse_message`
 
-**Break：** `Loop.qualified` is `合格`
+**Break：** `qualified == 合格` 或达 `max_agent_rounds`
 
-## 绑定铁律（假循环根因）
+## Dify 绑定铁律（仅 8D_ENGINE=dify）
 
 | 节点 | 必须绑 Loop，禁止绑「开始」 |
 |------|---------------------------|
@@ -41,7 +42,7 @@ compose 第 2 轮若缺 `revision_brief` 应失败（`compose_llm_prompt.py` 硬
 
 ## 参考文件
 
-- 接线：`docs/DIFY_LOOP_手动接线.md`
+- LangGraph：`docs/AGENT_8D_LANGGRAPH.md`
+- Dify 接线：`docs/DIFY_LOOP_手动接线.md`
 - 绑定核对：`docs/DIFY_LOOP_绑定核对单.md`
-- 全量 DSL 对照：`dify/workflows/8d_report_generator_loop.yml`（勿强依赖导入；可对照绑定）
-- 骨架导入：`dify/workflows/8d_report_generator_loop_import.yml`
+- code_nodes：`dify/code_nodes/`

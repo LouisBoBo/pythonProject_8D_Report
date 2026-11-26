@@ -292,13 +292,17 @@ def _build_brief(
         by_key = {g["key"]: g for g in gaps}
         gaps = [by_key[k] for k in must_keys if k in by_key] + [g for g in gaps if g["key"] not in must_keys]
     is_final_revision = (agent_round + 1) >= max_rounds
-    # 仅 max_rounds≥3 的最后一轮才收窄到 2 节；双轮模式（max=2）时 R2 须一次性覆盖全部低分节
-    if is_final_revision and max_rounds >= 3:
+    near_pass = total_score >= (PASS_THRESHOLD - 5.0)  # ≥80 视为临近合格
+    # 临近合格或终轮：扩大修订面，避免只改 2 节差 1–2 分仍不过线
+    if is_final_revision and max_rounds >= 3 and not near_pass:
         gap_limit = 2
         rewrite_limit = 2
     else:
         gap_limit = min(6, len(gaps)) if gaps else 5
         rewrite_limit = min(6, len(gaps)) if gaps else 3
+        if near_pass:
+            gap_limit = min(8, max(gap_limit, len(gaps)))
+            rewrite_limit = gap_limit
     rewrite = _rewrite_focus(gaps, limit=rewrite_limit)
     revision_targets = _collect_revision_targets(gaps, gap_limit=gap_limit)
 
@@ -331,10 +335,14 @@ def _build_brief(
         lines.extend(f"- {x}" for x in rewrite)
         lines.append("")
 
-    if max_rounds <= 2 and is_final_revision:
+    if near_pass or (max_rounds <= 2 and is_final_revision):
         lift = _score_lift_hints(gaps, total_score)
         if lift:
-            lines.append("## 提分策略（终轮修订，须一次性过线）")
+            lines.append(
+                "## 提分策略（临近合格线，须一次性过线）"
+                if near_pass
+                else "## 提分策略（终轮修订，须一次性过线）"
+            )
             lines.extend(lift)
             lines.append("")
 
@@ -398,6 +406,26 @@ def _build_brief(
     return text, revision_targets
 
 
+def _json_recovery_brief(agent_round: int, parse_message: str) -> str:
+    hint = (parse_message or "").strip() or "上一轮 report_json 为空或评估失败"
+    return "\n".join(
+        [
+            f"# 第 {agent_round + 1} 轮强制重写（解析/评估失败恢复）",
+            "",
+            "## 失败原因",
+            hint,
+            "",
+            "## 必做",
+            "1. **只输出一个合法 JSON 对象**（不要 Markdown 代码块、不要注释、禁止尾逗号）",
+            "2. 必须包含 d1_team、d2_problem、d3_containment、d4_root_cause、d5_corrective、d6_verification、d7_prevention、d8_closure",
+            "3. 优先调用 read_skeleton / read_mes_context，在骨架上润色 D4–D8，勿整篇自由发挥",
+            "4. 字符串内不要裸换行；不要使用中文弯引号 “ ”",
+            "5. D4 why_chain ≥3 层，D5 ≥3 条且对齐 D4，D6 可量化验证 D5",
+            "",
+        ]
+    )
+
+
 def main(
     evaluation_json: str = "",
     total_score: str = "0",
@@ -405,6 +433,7 @@ def main(
     agent_round: str = "1",
     max_agent_rounds: str = "5",
     previous_report_json: str = "",
+    parse_message: str = "",
 ) -> dict[str, str]:
     round_num = _to_int(agent_round, 1)
     max_rounds = _to_int(max_agent_rounds, DEFAULT_MAX_ROUNDS)
@@ -412,12 +441,22 @@ def main(
 
     eval_data = _parse_eval(evaluation_json)
     if not eval_data and qualified != "合格":
+        # 解析失败导致评估为空时，仍应继续循环，否则会 1 轮 0 分直接停环、报告为空
+        if round_num < max_rounds:
+            targets = ["d4_root_cause", "d5_corrective", "d6_verification"]
+            return {
+                "revision_brief": _json_recovery_brief(round_num, parse_message),
+                "revision_targets_json": json.dumps(targets, ensure_ascii=False),
+                "should_continue": "true",
+                "agent_round_next": str(round_num + 1),
+                "message": "评估缺失，已生成 JSON 修复修订指令并继续",
+            }
         return {
             "revision_brief": "",
             "revision_targets_json": "[]",
             "should_continue": "false",
             "agent_round_next": str(round_num),
-            "message": "evaluation_json 为空，无法生成修订指令",
+            "message": "evaluation_json 为空且已达最大轮次，无法继续",
         }
 
     is_pass = qualified == "合格" or score >= PASS_THRESHOLD

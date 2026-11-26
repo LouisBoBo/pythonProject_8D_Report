@@ -1,6 +1,8 @@
 # FastAPI 接口说明
 
-> 基础地址：`http://{host}:8000`  
+> 基础地址（开发）：`http://{host}:8000` 或 `:8001`  
+> 生产同机（与品质分析共用服务器）：`http://127.0.0.1:18801`（可选 Nginx `:18880`）；见 [`deploy/DEPLOY.md`](../deploy/DEPLOY.md)  
+
 > 业务接口前缀：`/api/v1`  
 > 在线调试：[`/docs`](http://localhost:8000/docs)（仅非生产环境）  
 > 企业规范：[`企业级开发规范.md`](企业级开发规范.md)
@@ -15,15 +17,16 @@
 |--------|------|
 | X-API-Key | 与环境变量 `API_KEY` 一致；开发环境 `API_KEY` 为空时可免鉴权 |
 
-生产环境 `APP_ENV=production` 时 `API_KEY` 必填（≥16 位），否则服务拒绝启动。
+正式环境 `APP_ENV=prod` 时 `API_KEY` 必填（≥16 位），否则服务拒绝启动。
 
 ---
 
 ## 目录
 
 1. [系统](#1-系统)
-2. [报告 reports](#2-报告-reports)
-3. [MES mes](#3-mes-mes)
+2. [8D 对外 external](#2-8d-对外-external)
+3. [报告 reports](#3-报告-reports)
+4. [MES mes](#4-mes-mes)
 
 ---
 
@@ -50,7 +53,7 @@ curl http://localhost:8000/health
 
 ### GET `/ready`
 
-**作用：** 就绪探针，检查 PostgreSQL 是否可连接；K8s/Docker 编排用。
+**作用：** 就绪探针，检查数据库是否可连接；K8s/Docker 编排用。
 
 **入参：** 无
 
@@ -63,7 +66,48 @@ curl http://localhost:8000/health
 
 ---
 
-## 2. 报告 `reports`
+## 2. 8D 对外 `external`
+
+供外部系统同步调用的标准闭环入口（默认不落库；需要落库请用 `/api/v1/reports/quick-generate`）。
+
+### POST `/api/v1/8d/generate`
+
+**作用：** 传入料号与问题描述，执行 MES → D4 brief → Generate/Evaluate/Revise Loop → finalize，返回 8D 报告 JSON 与可追溯日志。
+
+**鉴权：** 请求头 `X-API-Key`
+
+**入参（JSON Body）：**
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| part_no | string | 是 | 料号 |
+| problem_desc | string | 是 | 问题描述（也可用别名 `abnormal_reason` / `abnormal_desc`） |
+| max_agent_rounds | int | 否 | 最大闭环轮次 1–10，默认取服务端配置 |
+
+**响应要点：**
+
+| 字段 | 说明 |
+|------|------|
+| ok / qualified / total_score | 是否合格与总分 |
+| report | D1–D8 报告对象（未合格也可能有完整草稿） |
+| round_logs | MES/图谱/生成/评估等步骤日志 |
+| thread_id / elapsed_s | 排障追溯与耗时 |
+
+**示例：**
+
+```bash
+curl -s -X POST 'http://localhost:8000/api/v1/8d/generate' \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Key: YOUR_KEY' \
+  -d '{
+    "part_no": "PCB-2024-A",
+    "problem_desc": "铝基板线路缺口，疑似油墨粘度异常导致蚀刻不良"
+  }'
+```
+
+---
+
+## 3. 报告 `reports`
 
 报告 CRUD、一键生成、Dify 调用、Word 导出。数据持久化在 PostgreSQL / SQLite。
 
@@ -280,7 +324,7 @@ curl -X POST "http://localhost:8000/api/v1/reports/{id}/generate" \
 
 ---
 
-## 3. MES `mes`
+## 4. MES `mes`
 
 从 CIMOM 数据库只读查询品质数据（`MES_MOCK_MODE=true` 时使用内置 Mock）。
 
